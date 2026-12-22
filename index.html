@@ -8,7 +8,8 @@
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#8ec9e8;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#17202a}
-#game{position:fixed;inset:0;touch-action:none}
+#game{position:fixed;inset:0;z-index:0;touch-action:none}
+#game canvas{position:fixed;inset:0;z-index:0}
 canvas{display:block}
 .hud{position:fixed;z-index:10;pointer-events:none}
 #topbar{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:min(96vw,760px)}
@@ -39,8 +40,8 @@ button{font:inherit;cursor:pointer}
 #steerBtns .btn{width:68px;height:68px;border-radius:50%;font-size:24px}
 body.touch .touch{display:flex}
 body.touch #hint{display:none}
-.overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:linear-gradient(rgba(10,30,50,.18),rgba(10,30,50,.45))}
-.card{background:rgba(255,252,244,.97);border:4px solid #17202a;border-radius:22px;box-shadow:9px 9px 0 rgba(0,0,0,.3);padding:24px;max-width:560px;width:100%;text-align:center;max-height:92dvh;overflow:auto}
+.overlay{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:linear-gradient(rgba(10,30,50,.18),rgba(10,30,50,.45))}
+.card{background:rgba(255,252,244,.97);border:4px solid #17202a;border-radius:22px;box-shadow:9px 9px 0 rgba(0,0,0,.3);padding:24px;max-width:560px;width:100%;text-align:center;max-height:92vh;max-height:92dvh;overflow:auto}
 .card h1{margin:0;font-size:clamp(30px,7vw,52px);line-height:1.02;letter-spacing:-.02em}
 .card h1 .red{color:#c62828}.card h1 .blue{color:#1565c0}
 .card p{font-weight:650;line-height:1.5}
@@ -71,7 +72,7 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
 #cesiumWrap .bar{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;justify-content:space-between;align-items:center;z-index:2}
 #cesiumWrap .attr{background:rgba(255,255,255,.9);border-radius:10px;padding:6px 10px;font-size:12px;font-weight:700}
 #cesiumBox{position:absolute;inset:0}
-.card{background-image:linear-gradient(rgba(255,252,244,.93),rgba(255,252,244,.97)),url('photos/gwanghwamun.jpg');background-size:cover;background-position:center}
+.card.photo-bg{background-image:linear-gradient(rgba(255,252,244,.93),rgba(255,252,244,.97)),url('photos/gwanghwamun.jpg');background-size:cover;background-position:center}
 @media(max-width:560px){
  .pill{font-size:11px;padding:4px 7px}.stamp{width:23px;height:23px;font-size:11px}
  #topbar{left:8px;right:86px;transform:none;width:auto;justify-content:flex-start}
@@ -80,11 +81,12 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
  #cornerBtns{right:8px}#cornerBtns .btn{padding:6px 7px;font-size:11px}
  #hint{bottom:calc(148px + env(safe-area-inset-bottom));white-space:normal;text-align:center;width:calc(100vw - 170px);border-radius:14px}
  .controls{grid-template-columns:1fr}
- #giwaPanel,#googlePanel{top:auto;bottom:calc(150px + env(safe-area-inset-bottom));right:8px;left:8px;width:auto;max-height:52dvh;overflow:auto}
+ #giwaPanel,#googlePanel{top:auto;bottom:calc(150px + env(safe-area-inset-bottom));right:8px;left:8px;width:auto;max-height:52vh;max-height:52dvh;overflow:auto}
  .touch .big{width:68px;height:68px}#steerBtns .btn{width:60px;height:60px}
 }
+#bootBar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:100;background:#17202a;color:#fff;border-radius:14px;padding:12px 14px;font-weight:800;font-size:14px;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#bootBar button{margin-left:10px;border:0;border-radius:999px;background:#ffd54f;color:#17202a;font-weight:1000;padding:8px 14px}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
 <body>
 <div id="game"></div>
@@ -120,8 +122,8 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
 </div>
 <div class="hud" id="hint">W pedal · T auto-cruise · S brake · A/D steer · Space hop · B bell · C camera</div>
 
-<div class="overlay" id="titleScreen">
-  <div class="card">
+<div class="overlay" id="titleScreen" style="position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px">
+  <div class="card" style="background:#fffcf4;border:4px solid #17202a;border-radius:22px;padding:24px;max-width:560px;width:100%;text-align:center">
     <div style="font-size:44px">🚲🏯</div>
     <h1>Bike Around<br><span class="red">Gwanghwamun</span><br><span class="blue">on GIWA</span></h1>
     <p>Ride from Sejong-daero, past the statues, through the great gate, and around Gyeongbokgung — under real <b>giwa</b> roof tiles. Collect all 6 landmark stamps!</p>
@@ -182,8 +184,34 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
 </div>
 <div id="fallback"><div>🚲 This ride needs a modern browser with WebGL + internet (Three.js CDN).<br>Please try a recent Chrome / Safari / Edge.</div></div>
 
+<div id="bootBar">🚲 Loading the ride…</div>
+<script>
+(function(){
+  var booted=false, bar=document.getElementById('bootBar');
+  window.__gameBooted=function(){booted=true;if(bar)bar.remove();var c=document.querySelector('#titleScreen .card');if(c)c.classList.add('photo-bg');};
+  function showErr(msg){
+    if(!bar){bar=document.createElement('div');bar.id='bootBar';document.body.appendChild(bar);}
+    bar.innerHTML='';
+    var span=document.createElement('span');
+    span.textContent='⚠ Could not start: '+msg+' — check your connection, or open this page in Safari/Chrome.';
+    var btn=document.createElement('button');btn.textContent='↻ Reload';
+    btn.onclick=function(){location.reload();};
+    bar.appendChild(span);bar.appendChild(btn);
+  }
+  window.__gameError=showErr;
+  window.addEventListener('error',function(e){if(!booted)showErr((e&&e.message)||'script error');});
+  window.addEventListener('unhandledrejection',function(e){if(!booted)showErr((e&&e.reason&&e.reason.message)||'loading failed');});
+  setTimeout(function(){if(!booted)showErr('still loading after 12s (slow network or blocked CDN)');},12000);
+})();
+</script>
 <script type="module">
-import * as THREE from 'three';
+let THREE=null;
+for(const url of [
+  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
+  'https://unpkg.com/three@0.160.0/build/three.module.js',
+  'https://esm.sh/three@0.160.0'
+]){try{THREE=await import(url);if(THREE&&THREE.WebGLRenderer)break;THREE=null;}catch(e){THREE=null;}}
+if(!THREE){window.__gameError&&window.__gameError('3D library (Three.js) failed to load from all CDNs');throw new Error('Three.js load failed');}
 const $=s=>document.querySelector(s);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -1406,7 +1434,7 @@ addEventListener('resize',()=>{
 resetRide();
 updateCamera(.016);
 animate();
-setTimeout(()=>{if(!renderer.domElement.isConnected)$('#fallback').style.display='grid';},9000);
+window.__gameBooted&&window.__gameBooted();
 </script>
 </body>
 </html>
