@@ -68,7 +68,7 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
 #googlePanel{position:fixed;z-index:26;top:calc(112px + env(safe-area-inset-top));right:10px;width:min(92vw,340px);background:#fffdf4;border:3px solid #17202a;border-radius:16px;box-shadow:6px 6px 0 rgba(0,0,0,.3);padding:14px;font-size:14px;line-height:1.45}
 #googlePanel h3{margin:0 0 6px}#googlePanel .btn{width:100%;margin-top:8px}
 #googlePanel input{width:100%;padding:10px;border:2px solid #17202a;border-radius:10px;font:inherit}
-#cesiumWrap{position:fixed;inset:0;z-index:25;background:#000}
+#cesiumWrap{position:fixed;inset:0;z-index:25;background:#8ec9e8}
 #cesiumWrap .bar{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;justify-content:space-between;align-items:center;z-index:2}
 #cesiumWrap .attr{background:rgba(255,255,255,.9);border-radius:10px;padding:6px 10px;font-size:12px;font-weight:700}
 #cesiumBox{position:absolute;inset:0}
@@ -95,7 +95,7 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
 body.real-mode .hud,body.real-mode .touch,body.real-mode #fps{z-index:40}
 body.real-mode #camBtn,body.real-mode #photoBtn,body.real-mode #googleBtn{display:none}
 body.real-mode #giwaPanel,body.real-mode #googlePanel{z-index:45}
-#handlebar{position:absolute;left:50%;bottom:env(safe-area-inset-bottom,0px);width:min(92vw,560px,104vh);max-height:28vh;display:block;transform:translateX(-50%);transform-origin:50% 100%;z-index:4;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45));transition:transform .08s linear}
+#handlebar{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(88vw,520px);max-height:28vh;display:block;transform:translateX(-50%);transform-origin:50% 100%;z-index:41;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))}
 #realSpeedo{position:absolute;left:50%;bottom:calc(min(28vh,150px) + 8px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:5;background:rgba(23,32,42,.88);color:#fff;border:2px solid #ffd54f;border-radius:999px;padding:4px 14px;font-weight:1000;font-size:15px;pointer-events:none;white-space:nowrap}
 #realSpeedo b{color:#ffd54f;font-size:20px}
 #realRoute{position:absolute;left:50%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);z-index:4;width:min(88vw,520px);background:rgba(255,255,255,.9);border:2px solid #17202a;border-radius:999px;padding:7px 12px;pointer-events:none}
@@ -213,6 +213,11 @@ body.real-mode #giwaPanel,body.real-mode #googlePanel{z-index:45}
     </div>
   </div>
   <div id="realRoute" class="hidden"><div id="realRouteTrack"><div id="realRouteFill"></div></div><div id="realRouteDots"></div></div>
+  <div id="realSpeedo" class="hidden"><b id="realSpeedoVal">0</b> km/h · 🔔 B</div>
+  <div class="bar"><span class="attr">Imagery © Google — Photorealistic 3D Tiles</span>
+  <button class="btn" id="googleSettings" type="button" title="Use your own API key">⚙ Key</button>
+  <button class="btn" id="cesiumClose" type="button">✕ Exit</button></div>
+</div>
   <svg id="handlebar" class="hidden" viewBox="0 0 560 150" aria-hidden="true">
     <path d="M70 118 Q150 52 280 62 Q410 52 490 118" fill="none" stroke="#263238" stroke-width="17" stroke-linecap="round"/>
     <path d="M70 118 Q150 52 280 62 Q410 52 490 118" fill="none" stroke="#90a4ae" stroke-width="6" stroke-linecap="round"/>
@@ -224,11 +229,6 @@ body.real-mode #giwaPanel,body.real-mode #googlePanel{z-index:45}
     <rect x="238" y="30" width="84" height="40" rx="10" fill="#17202a"/>
     <circle cx="280" cy="50" r="13" fill="#4fc3f7"/>
   </svg>
-  <div id="realSpeedo" class="hidden"><b id="realSpeedoVal">0</b> km/h · 🔔 B</div>
-  <div class="bar"><span class="attr">Imagery © Google — Photorealistic 3D Tiles</span>
-  <button class="btn" id="googleSettings" type="button" title="Use your own API key">⚙ Key</button>
-  <button class="btn" id="cesiumClose" type="button">✕ Exit</button></div>
-</div>
 <div id="fallback"><div>🚲 This ride needs a modern browser with WebGL + internet (Three.js CDN).<br>Please try a recent Chrome / Safari / Edge.</div></div>
 
 <div id="bootBar">🚲 Loading the ride…</div>
@@ -1305,19 +1305,20 @@ $('#photoBtn').addEventListener('click',e=>{
   e.target.classList.toggle('held',G.photo);
   toast(G.photo?'📸 PHOTO MODE — real textures + shadows':'📸 Photo mode off');
 });
-let cesiumViewer=null,googleLoading=false,lastGoogleKey=null,googleTimer=null,googleRenderTimer=null,googlePct=0;
+let cesiumViewer=null,googleLoading=false,lastGoogleKey=null,googleTimer=null,googlePct=0;
 const GOOGLE_TILES_KEY='AIzaSyB_yeg5lh0x-nyo20uJa-OfUc7lKAG4Vv8';
 const gStatus=t=>{$('#googleStatus').textContent=t;};
 function googleProgress(pct,text,showBtns=false){
-  googlePct=clamp(pct,0,100);
+  pct=pct>=100?100:Math.max(googlePct,Math.min(pct,95));
+  googlePct=pct;
   const box=$('#googleLoading');box.classList.remove('hidden');
-  $('#googleLoadFill').style.width=clamp(pct,0,100)+'%';
-  $('#googleLoadPct').textContent=Math.round(clamp(pct,0,100))+'%';
+  $('#googleLoadFill').style.width=pct+'%';
+  $('#googleLoadPct').textContent=Math.round(pct)+'%';
   if(text)$('#googleLoadText').textContent=text;
   $('#googleLoadBtns').classList.toggle('hidden',!showBtns);
 }
 /* ---------- REAL SEOUL: ride inside Google photoreal tiles ---------- */
-const REAL_START={lat:37.5685,lon:126.9780};
+const REAL_START={lat:37.5685,lon:126.9769};
 const REAL_LANDMARKS=[
   {id:'yi',icon:'⚔️',name:'Admiral Yi Sun-sin',lat:37.5708,lon:126.9769},
   {id:'sejong',icon:'👑',name:'King Sejong',lat:37.5723,lon:126.9769},
@@ -1328,7 +1329,7 @@ const REAL_LANDMARKS=[
 ];
 const R={active:false,riding:false,lat:REAL_START.lat,lon:REAL_START.lon,heading:0,
   speed:0,steer:0,lean:0,ground:62.8,groundTarget:62.8,groundKnown:false,tileFails:0,
-  hopY:0,hopVy:0,lastT:0,raf:0,sampleT:0,sampling:false,hudT:0,returnToTitle:true,tilesSeen:0};
+  hopY:0,hopVy:0,lastT:0,raf:0,sampleT:0,hudT:0,returnToTitle:true,tilesSeen:0};
 function geoDistM(aLat,aLon,bLat,bLon){
   const dLat=(bLat-aLat)*111320,dLon=(bLon-aLon)*111320*Math.cos(aLat*Math.PI/180);
   return Math.hypot(dLat,dLon);
@@ -1386,19 +1387,15 @@ function sampleRealGround(){
   const carto=Cesium.Cartographic.fromDegrees(R.lon,R.lat);
   try{
     const h=cesiumViewer.scene.sampleHeight(carto);
-    if(h!==undefined&&isFinite(h)&&h>-100&&h<500){R.groundTarget=h;R.groundKnown=true;return;}
+    if(h!==undefined&&isFinite(h)){
+      const clamped=clamp(h,55,72);
+      if(Math.abs(clamped-R.ground)<=6){R.groundTarget=clamped;R.groundKnown=true;}
+    }
   }catch(e){}
-  if(R.sampling||!cesiumViewer.scene.sampleHeightMostDetailed)return;
-  R.sampling=true;
-  cesiumViewer.scene.sampleHeightMostDetailed([carto]).then(res=>{
-    R.sampling=false;
-    const h=res&&res[0]&&res[0].height;
-    if(h!==undefined&&isFinite(h)&&h>-100&&h<500){R.groundTarget=h;R.groundKnown=true;}
-  }).catch(()=>{R.sampling=false;});
 }
 function realCamera(){
   if(!cesiumViewer)return;
-  const camH=R.ground+2.2+R.hopY;
+  const camH=R.ground+1.7+R.hopY;
   cesiumViewer.camera.setView({
     destination:Cesium.Cartesian3.fromDegrees(R.lon,R.lat,camH),
     orientation:{heading:Cesium.Math.toRadians(R.heading),
@@ -1412,6 +1409,8 @@ function realLoop(now){
   if(!R.active)return;
   R.raf=requestAnimationFrame(realLoop);
   const rawDt=clamp((now-R.lastT)/1000,0,.25);R.lastT=now;
+  if(rawDt>0){fpsEMA=lerp(fpsEMA,1/rawDt,.05);
+    $('#fps').textContent=Math.round(fpsEMA)+' FPS · real Seoul';}
   if(document.hidden||!R.riding||!cesiumViewer)return;
   const steps=Math.min(15,Math.max(1,Math.ceil(rawDt/(1/60)))),dt=rawDt/steps;
   for(let stepI=0;stepI<steps;stepI++)realStep(dt);
@@ -1447,14 +1446,14 @@ function realStep(dt){
     G.dist+=Math.abs(move);G.topSpeed=Math.max(G.topSpeed,Math.abs(R.speed));
     if(R.hopY>0||R.hopVy>0){R.hopVy-=9.8*dt;R.hopY=Math.max(0,R.hopY+R.hopVy*dt);if(R.hopY===0)R.hopVy=0;}
     for(const l of REAL_LANDMARKS){
-      if(!G.stamps.has(l.id)&&geoDistM(R.lat,R.lon,l.lat,l.lon)<35){
+      if(!G.stamps.has(l.id)&&geoDistM(R.lat,R.lon,l.lat,l.lon)<45){
         collectStamp(l);
         const d=document.getElementById('rdot-'+l.id);if(d)d.classList.add('got');
       }
     }
   }else{R.speed=0;}
   R.sampleT-=dt;
-  if(R.sampleT<=0){R.sampleT=.5;sampleRealGround();}
+  if(R.sampleT<=0){R.sampleT=1.5;sampleRealGround();}
   R.ground=lerp(R.ground,R.groundTarget,1-Math.exp(-dt*3));
   R.hudT-=dt;
   if(R.hudT<=0){
@@ -1485,7 +1484,7 @@ function closeGoogle3D(){
   $('#realSpeedo').classList.add('hidden');
   $('#realRoute').classList.add('hidden');
   G.googleOpen=false;googleLoading=false;
-  clearTimeout(googleTimer);clearInterval(googleRenderTimer);
+  clearTimeout(googleTimer);
   $('#cesiumWrap').classList.add('hidden');
   $('#googlePanel').classList.add('hidden');
   $('#googleLoading').classList.add('hidden');
@@ -1509,7 +1508,7 @@ function loadCesium(onProgress){
 }
 async function openGoogle3D(key){
   if(googleLoading)return;
-  googleLoading=true;lastGoogleKey=key;G.googleOpen=true;
+  googleLoading=true;lastGoogleKey=key;G.googleOpen=true;googlePct=0;
   R.active=true;R.riding=false;G.started=true;
   document.body.classList.add('real-mode');
   $('#titleScreen').classList.add('hidden');
@@ -1534,16 +1533,14 @@ async function openGoogle3D(key){
         baseLayer:false,baseLayerPicker:false,geocoder:false,homeButton:false,
         sceneModePicker:false,navigationHelpButton:false,animation:false,timeline:false,
         fullscreenButton:false,infoBox:false,selectionIndicator:false,
-        vrButton:false,shadows:false,globe:false,requestRenderMode:false,
-        msaaSamples:isMobile?1:2,
+        vrButton:false,shadows:false,globe:false,requestRenderMode:true,skyBox:false,skyAtmosphere:false,
+        msaaSamples:1,
         contextOptions:{webgl:{antialias:false,powerPreference:'high-performance'}}});
       const sc=cesiumViewer.scene;
       sc.backgroundColor=Cesium.Color.fromCssColorString('#8ec9e8');
-      if(sc.skyBox)sc.skyBox.show=false;
       sc.fog.enabled=false;sc.shadowMap.enabled=false;
-      if(sc.skyAtmosphere)sc.skyAtmosphere.show=false;
       if(sc.postProcessStages&&sc.postProcessStages.fxaa)sc.postProcessStages.fxaa.enabled=false;
-      cesiumViewer.resolutionScale=Math.min(devicePixelRatio||1,1.25);
+      cesiumViewer.resolutionScale=Math.min(devicePixelRatio||1,1.0);
       cesiumViewer.targetFrameRate=30;
       sc.screenSpaceCameraController.enableInputs=false;
     }
@@ -1567,42 +1564,38 @@ async function openGoogle3D(key){
         queryParameters:{key:key}});
       tileset=await Cesium.Cesium3DTileset.fromUrl(root,tileOpts);
     }
-    cesiumViewer._tileset=cesiumViewer.scene.primitives.add(tileset);
-    // street level on Sejong-daero: camera sits on the bike, tiles stream around it
-    sampleRealGround();realCamera();
     let maxPending=1;
     const ready=()=>{
       if(loaded)return;loaded=true;clearTimeout(googleTimer);
       googleProgress(100,'Real Seoul ready — ride!');
+      $('#googleLoading').classList.add('hidden');
       sampleRealGround();
       setTimeout(beginRealRiding,350);
     };
-    if(tileset.tileVisible)tileset.tileVisible.addEventListener(()=>{R.tilesSeen++;if(R.tilesSeen>=3)ready();});
+    if(tileset.tileVisible)tileset.tileVisible.addEventListener(()=>{
+      R.tilesSeen++;
+      if(R.tilesSeen===1)setTimeout(ready,1500);
+    });
     if(tileset.loadProgress)tileset.loadProgress.addEventListener((pending,processing)=>{
       maxPending=Math.max(maxPending,pending+processing);
       const done=1-(pending+processing)/maxPending;
       if(!loaded)googleProgress(45+done*50,'Streaming real Seoul tiles… ('+(pending+processing)+' tiles left)');
-      if(cesiumViewer)cesiumViewer.scene.requestRender();
-      if(R.tilesSeen>12&&(pending+processing)<40)ready();
     });
-    if(tileset.initialTilesLoaded)tileset.initialTilesLoaded.addEventListener(ready);
-    if(tileset.allTilesLoaded)tileset.allTilesLoaded.addEventListener(ready);
     if(tileset.tileFailed)tileset.tileFailed.addEventListener(e=>{
       R.tileFails++;
       if(loaded)return; // a stray failed tile must never resurrect the loading overlay
-      if(R.tilesSeen>0){ready();return;}
       if(R.tileFails>=5)googleProgress(Math.max(googlePct,55),
         'Tiles are failing: '+((e&&e.message)||'tile error')+' — you can ride anyway, retry, or go back.',true);
     });
-    clearInterval(googleRenderTimer);
-    googleRenderTimer=setInterval(()=>{if(cesiumViewer)cesiumViewer.scene.requestRender();},120);
+    cesiumViewer._tileset=cesiumViewer.scene.primitives.add(tileset);
+    sampleRealGround();realCamera();
     googleProgress(48,'Streaming real Seoul tiles…');
-    cesiumViewer.scene.requestRender();
+    realCamera();
     // start riding as soon as the street around the bike is visible
-    setTimeout(()=>{if(G.googleOpen&&!loaded)ready();},10000); // ride anyway
+    setTimeout(()=>{if(G.googleOpen&&!loaded)ready();},8000); // ride anyway
   }catch(e){
     const msg=(e&&e.message)||String(e);
-    googleProgress(0,'Google 3D could not load: '+msg+'. The daily free quota may be used up, or the key is restricted to this site. The game still works!',true);
+    googlePct=0;googleProgress(0,'Google 3D could not load: '+msg+'. The daily free quota may be used up, or the key is restricted to this site. The game still works!',true);
     gStatus('Google 3D failed: '+msg);
   }finally{
     googleLoading=false;btn.textContent='🌍 GOOGLE 3D';btn.disabled=false;
