@@ -1342,7 +1342,7 @@ const REAL_LANDMARKS=[
 const R={active:false,riding:false,lat:REAL_START.lat,lon:REAL_START.lon,heading:0,
   speed:0,steer:0,lean:0,ground:62.8,groundTarget:62.8,groundKnown:false,tileFails:0,
   hopY:0,hopVy:0,lastT:0,raf:0,sampleT:0,hudT:0,returnToTitle:true,tilesSeen:0,
-  pendingTiles:0,preloadRaf:0,preloadStart:0,qualityTier:0,qualityT:0,baseSSE:10,baseResolution:.85};
+  pendingTiles:0,qualityTier:0,qualityT:0,baseSSE:12,baseResolution:.85};
 function geoDistM(aLat,aLon,bLat,bLon){
   const dLat=(bLat-aLat)*111320,dLon=(bLon-aLon)*111320*Math.cos(aLat*Math.PI/180);
   return Math.hypot(dLat,dLon);
@@ -1381,7 +1381,7 @@ function startRealRide(restart=false){
   $('#handlebar').classList.remove('hidden');
   $('#realSpeedo').classList.remove('hidden');
   $('#realRoute').classList.remove('hidden');
-  if(restart&&cesiumViewer){startPreloadDescent();}
+  if(restart&&cesiumViewer){realCamera();beginRealRiding();}
   else{
     const own=localStorage.getItem('gmapsTilesKey');
     openGoogle3D(own||GOOGLE_TILES_KEY);
@@ -1404,43 +1404,6 @@ function setRealCamera(lat,lon,height,pitch=-8,heading=R.heading,roll=0){
   const fr=cesiumViewer.camera.frustum;
   if(fr&&'fov' in fr)fr.fov=Cesium.Math.toRadians(62+clamp(Math.abs(R.speed)/8.5,0,1)*12);
   cesiumViewer.scene.requestRender();
-}
-function startPreloadDescent(){
-  if(!R.active||!cesiumViewer)return;
-  cancelAnimationFrame(R.preloadRaf);
-  R.riding=false;R.preloadStart=performance.now();
-  const views=[
-    {lat:REAL_START.lat,lon:REAL_START.lon,label:'Streaming Sejong-daero…'},
-    {lat:REAL_LANDMARKS[1].lat,lon:REAL_LANDMARKS[1].lon,label:'Prefetching the statues…'},
-    {lat:REAL_LANDMARKS[3].lat,lon:REAL_LANDMARKS[3].lon,label:'Prefetching Gwanghwamun…'},
-    {lat:REAL_LANDMARKS[5].lat,lon:REAL_LANDMARKS[5].lon,label:'Prefetching Gyeongbokgung…'}];
-  const box=$('#googleLoading');box.classList.remove('hidden');
-  $('#googleLoadBtns').classList.add('hidden');
-  const tick=now=>{
-    if(!R.active||!cesiumViewer)return;
-    const t=(now-R.preloadStart)/1000;
-    if(t<2.5){
-      const v=views[Math.min(views.length-1,Math.floor(t/2.5*views.length))];
-      // 140 m ellipsoid overview: stream each route area before street level.
-      setRealCamera(v.lat,v.lon,140,-52,0,0);
-      googlePct=Math.max(googlePct,96);
-      $('#googleLoadFill').style.width='96%';$('#googleLoadPct').textContent='96%';
-      $('#googleLoadText').textContent=v.label;
-      updateTileDetail();
-      R.preloadRaf=requestAnimationFrame(tick);return;
-    }
-    const k=clamp((t-2.5)/1.4,0,1),ease=k*k*(3-2*k);
-    const streetH=R.ground+1.7;
-    setRealCamera(R.lat,R.lon,lerp(140,streetH,ease),lerp(-52,-8,ease),R.heading,0);
-    $('#googleLoadFill').style.width=(96+k*4)+'%';
-    $('#googleLoadPct').textContent=Math.round(96+k*4)+'%';
-    $('#googleLoadText').textContent='Descending to Sejong-daero…';
-    updateTileDetail();
-    if(k<1){R.preloadRaf=requestAnimationFrame(tick);return;}
-    sampleRealGround();realCamera();
-    beginRealRiding();
-  };
-  R.preloadRaf=requestAnimationFrame(tick);
 }
 function applyRealQuality(){
   if(!cesiumViewer)return;
@@ -1552,7 +1515,7 @@ function realStep(dt){
 }
 function closeGoogle3D(){
   const wasReal=R.active;
-  R.active=false;R.riding=false;cancelAnimationFrame(R.raf);cancelAnimationFrame(R.preloadRaf);R.pendingTiles=0;updateTileDetail();
+  R.active=false;R.riding=false;cancelAnimationFrame(R.raf);R.pendingTiles=0;updateTileDetail();
   document.body.classList.remove('real-mode');
   $('#handlebar').classList.add('hidden');
   $('#realSpeedo').classList.add('hidden');
@@ -1595,10 +1558,15 @@ async function openGoogle3D(key){
   $('#cesiumWrap').classList.remove('hidden');
   googleProgress(4,'Loading Google Maps 3D…');
   let loaded=false;
+  // Ride-first: ready fires on first tile OR after 6s unconditionally.
+  // Sharpening continues in the background and never blocks riding/AUTO.
+  const ready=()=>{
+    if(loaded||!G.googleOpen)return;loaded=true;clearTimeout(googleTimer);
+    if(cesiumViewer){sampleRealGround();realCamera();}
+    beginRealRiding();
+  };
   clearTimeout(googleTimer);
-  googleTimer=setTimeout(()=>{
-    if(!loaded)googleProgress(88,'Still loading after 20s — slow network, or the daily free quota (1,000) may be used up. You can keep waiting, retry, or go back.',true);
-  },20000);
+  googleTimer=setTimeout(ready,6000);
   try{
     await loadCesium((p,t)=>googleProgress(p,t));
     googleProgress(26,'Starting 3D viewer…');
@@ -1615,25 +1583,23 @@ async function openGoogle3D(key){
       sc.fog.enabled=false;sc.shadowMap.enabled=false;
       if(sc.postProcessStages&&sc.postProcessStages.fxaa)sc.postProcessStages.fxaa.enabled=false;
       R.baseResolution=realIsMobile()?1.0:.85;
-      R.baseSSE=realIsMobile()?14:10;
+      R.baseSSE=realIsMobile()?16:12;
       cesiumViewer.resolutionScale=R.baseResolution;
       cesiumViewer.targetFrameRate=30;
       sc.screenSpaceCameraController.enableInputs=false;
     }
-    // 140 m ellipsoid overview BEFORE tiles load, so the route area streams in;
-    // startPreloadDescent() then drops to street level. Never km-high aerial.
-    R.heading=0;setRealCamera(R.lat,R.lon,140,-52,0,0);
+    // Street level immediately: camera on the bike, tiles stream around it.
+    R.heading=0;realCamera();
     googleProgress(38,'Requesting Google photorealistic tiles…');
     if(cesiumViewer._tileset){cesiumViewer.scene.primitives.remove(cesiumViewer._tileset);cesiumViewer._tileset=null;}
     let tileset;
-    R.baseSSE=realIsMobile()?14:10;R.qualityTier=0;R.qualityT=0;
+    R.baseSSE=realIsMobile()?16:12;R.qualityTier=0;R.qualityT=0;
     const tileOpts={maximumScreenSpaceError:R.baseSSE,skipLevelOfDetail:true,
-      immediatelyLoadDesiredLevelOfDetail:true,loadSiblings:true,
-      cullRequestsWhileMoving:false,
-      dynamicScreenSpaceError:true,dynamicScreenSpaceErrorDensity:.00278,
-      dynamicScreenSpaceErrorFactor:4,dynamicScreenSpaceErrorHeightFalloff:.25,
-      cacheBytes:(realIsMobile()?384:512)*1024*1024,
-      maximumCacheOverflowBytes:(realIsMobile()?128:256)*1024*1024,
+      immediatelyLoadDesiredLevelOfDetail:true,loadSiblings:false,
+      cullRequestsWhileMoving:true,
+      dynamicScreenSpaceError:false,
+      cacheBytes:384*1024*1024,
+      maximumCacheOverflowBytes:128*1024*1024,
       showCreditsOnScreen:true};
     if(Cesium.createGooglePhotorealistic3DTileset){
       // Cesium >=1.102: first arg is apiOptions {key,...}, second is tilesetOptions.
@@ -1647,14 +1613,9 @@ async function openGoogle3D(key){
       tileset=await Cesium.Cesium3DTileset.fromUrl(root,tileOpts);
     }
     let maxPending=1;
-    const ready=()=>{
-      if(loaded)return;loaded=true;clearTimeout(googleTimer);
-      sampleRealGround();
-      startPreloadDescent();
-    };
     if(tileset.tileVisible)tileset.tileVisible.addEventListener(()=>{
       R.tilesSeen++;
-      if(R.tilesSeen===1)setTimeout(ready,1500);
+      if(R.tilesSeen===1)ready();
     });
     if(tileset.loadProgress)tileset.loadProgress.addEventListener((pending,processing)=>{
       R.pendingTiles=pending+processing;updateTileDetail();
@@ -1670,13 +1631,12 @@ async function openGoogle3D(key){
     });
     cesiumViewer._tileset=cesiumViewer.scene.primitives.add(tileset);
     applyRealQuality();
-    setRealCamera(R.lat,R.lon,140,-52,0,0);
-    googleProgress(48,'Streaming real Seoul tiles…');
-    // start riding as soon as the street around the bike is visible
-    setTimeout(()=>{if(G.googleOpen&&!loaded)ready();},8000); // ride anyway
+    realCamera();
+    if(!loaded)googleProgress(48,'Streaming real Seoul tiles…');
   }catch(e){
     const msg=(e&&e.message)||String(e);
-    googlePct=0;googleProgress(0,'Google 3D could not load: '+msg+'. The daily free quota may be used up, or the key is restricted to this site. The game still works!',true);
+    if(loaded){toast('⚠️ Tiles hit a snag — keep riding, sharpening may lag');}
+    else{googlePct=0;googleProgress(0,'Google 3D could not load: '+msg+'. The daily free quota may be used up, or the key is restricted to this site. The game still works!',true);}
     gStatus('Google 3D failed: '+msg);
   }finally{
     googleLoading=false;btn.textContent='🌍 GOOGLE 3D';btn.disabled=false;
