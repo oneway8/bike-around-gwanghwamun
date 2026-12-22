@@ -42,7 +42,12 @@ building facades and the Bukaksan backdrop use real Wikimedia Commons photos
 `photos/`). Sun shadows, ACES tone mapping, a reflective pond and a 📸 Photo
 mode add realism.
 
-The 🌍 GOOGLE 3D button opens Google Photorealistic 3D Tiles over Gwanghwamun
-via CesiumJS, but only with **your own** Google Map Tiles API key (Google
-requires billing on the key). The key is stored only in your browser's
-localStorage and sent only to Google. No Google imagery is bundled or scraped.
+**🚲 RIDE REAL SEOUL (Google 3D)** is the main mode: you ride a bike at
+street level *inside* Google Photorealistic 3D Tiles (via CesiumJS) along the
+real Sejong-daero → Gwanghwamun → Gyeongbokgung route, collecting the same 6
+GPS landmark stamps. W/AUTO pedal, S brake, A/D steer, Space hop, B bell;
+touch buttons work too. It uses a built-in site-restricted Map Tiles API key
+(daily quota capped; first 1,000 root requests/month free), or your own key
+via ⚙ Key (stored only in your browser's localStorage, sent only to Google).
+Imagery © Google. No Google imagery is bundled or scraped. 🎨 Cartoon mode is
+the light Three.js version.
