@@ -95,8 +95,19 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
 body.real-mode .hud,body.real-mode .touch,body.real-mode #fps{z-index:40}
 body.real-mode #camBtn,body.real-mode #photoBtn,body.real-mode #googleBtn{display:none}
 body.real-mode #giwaPanel,body.real-mode #googlePanel{z-index:45}
-#handlebar{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(88vw,520px);max-height:28vh;display:block;transform:translateX(-50%);transform-origin:50% 100%;z-index:41;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))}
-#realSpeedo{position:absolute;left:50%;bottom:calc(min(28vh,150px) + 8px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:5;background:rgba(23,32,42,.88);color:#fff;border:2px solid #ffd54f;border-radius:999px;padding:4px 14px;font-weight:1000;font-size:15px;pointer-events:none;white-space:nowrap}
+#handlebar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(72vw,460px);max-height:24vh;display:block;transform:translateX(-50%);transform-origin:50% 100%;z-index:41;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))}
+body.touch #handlebar{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+#realSpeedo{position:absolute;left:50%;bottom:calc(min(19.3vw,123px) + 24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:42;background:rgba(23,32,42,.88);color:#fff;border:2px solid #ffd54f;border-radius:999px;padding:4px 14px;font-weight:1000;font-size:15px;pointer-events:none;white-space:nowrap}
+body.touch #realSpeedo{bottom:calc(min(19.3vw,123px) + 94px + env(safe-area-inset-bottom,0px))}
+body.real-mode #hint{left:10px;transform:none;bottom:calc(40px + env(safe-area-inset-bottom,0px));max-width:min(36vw,360px);white-space:normal;text-align:left;line-height:1.35;z-index:42}
+#tileDetail{position:fixed;left:50%;top:calc(112px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:42;background:rgba(23,32,42,.78);color:#fff;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:850;pointer-events:none;white-space:nowrap}
+body.real-mode.touch #steerBtns{left:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));gap:6px}
+body.real-mode.touch #pedalBtns{right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));gap:6px}
+body.real-mode.touch #steerBtns .btn{width:52px;height:52px;font-size:20px}
+body.real-mode.touch .touch .big{width:56px;height:56px;font-size:12px}
+body.real-mode.touch #brakeBtn{width:52px;height:52px}
+body.real-mode.touch #autoBtn,body.real-mode.touch #jumpBtn{padding:7px 9px;font-size:12px;border-radius:12px}
+@media(max-width:560px){#tileDetail{top:calc(172px + env(safe-area-inset-top,0px));left:8px;transform:none}}
 #realSpeedo b{color:#ffd54f;font-size:20px}
 #realRoute{position:absolute;left:50%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);z-index:4;width:min(88vw,520px);background:rgba(255,255,255,.9);border:2px solid #17202a;border-radius:999px;padding:7px 12px;pointer-events:none}
 #realRouteTrack{height:8px;background:#dbe7ef;border-radius:999px;overflow:hidden}
@@ -214,6 +225,7 @@ body.real-mode #giwaPanel,body.real-mode #googlePanel{z-index:45}
   </div>
   <div id="realRoute" class="hidden"><div id="realRouteTrack"><div id="realRouteFill"></div></div><div id="realRouteDots"></div></div>
   <div id="realSpeedo" class="hidden"><b id="realSpeedoVal">0</b> km/h · 🔔 B</div>
+  <div id="tileDetail" class="hidden">Sharpening…</div>
   <div class="bar"><span class="attr">Imagery © Google — Photorealistic 3D Tiles</span>
   <button class="btn" id="googleSettings" type="button" title="Use your own API key">⚙ Key</button>
   <button class="btn" id="cesiumClose" type="button">✕ Exit</button></div>
@@ -1329,7 +1341,8 @@ const REAL_LANDMARKS=[
 ];
 const R={active:false,riding:false,lat:REAL_START.lat,lon:REAL_START.lon,heading:0,
   speed:0,steer:0,lean:0,ground:62.8,groundTarget:62.8,groundKnown:false,tileFails:0,
-  hopY:0,hopVy:0,lastT:0,raf:0,sampleT:0,hudT:0,returnToTitle:true,tilesSeen:0};
+  hopY:0,hopVy:0,lastT:0,raf:0,sampleT:0,hudT:0,returnToTitle:true,tilesSeen:0,
+  pendingTiles:0,preloadRaf:0,preloadStart:0,qualityTier:0,qualityT:0,baseSSE:10,baseResolution:.85};
 function geoDistM(aLat,aLon,bLat,bLon){
   const dLat=(bLat-aLat)*111320,dLon=(bLon-aLon)*111320*Math.cos(aLat*Math.PI/180);
   return Math.hypot(dLat,dLon);
@@ -1348,7 +1361,8 @@ function realHop(){
 function resetRealState(){
   R.lat=REAL_START.lat;R.lon=REAL_START.lon;
   R.heading=0; // due north up Sejong-daero toward Gwanghwamun
-  R.speed=0;R.steer=0;R.lean=0;R.hopY=0;R.hopVy=0;R.tilesSeen=0;R.tileFails=0;R.ground=62.8;R.groundTarget=62.8;
+  R.speed=0;R.steer=0;R.lean=0;R.hopY=0;R.hopVy=0;R.tilesSeen=0;R.tileFails=0;R.pendingTiles=0;R.qualityTier=0;R.qualityT=0;R.ground=62.8;R.groundTarget=62.8;
+  updateTileDetail();
   G.time=0;G.dist=0;G.topSpeed=0;G.stamps.clear();G.finished=false;G.freeRide=false;
   document.querySelectorAll('.stamp').forEach(e=>e.classList.remove('got'));
   $('#stampCount').textContent='0/6';
@@ -1367,11 +1381,73 @@ function startRealRide(restart=false){
   $('#handlebar').classList.remove('hidden');
   $('#realSpeedo').classList.remove('hidden');
   $('#realRoute').classList.remove('hidden');
-  if(restart&&cesiumViewer){beginRealRiding();}
+  if(restart&&cesiumViewer){startPreloadDescent();}
   else{
     const own=localStorage.getItem('gmapsTilesKey');
     openGoogle3D(own||GOOGLE_TILES_KEY);
   }
+}
+function realIsMobile(){return matchMedia('(pointer:coarse)').matches||innerWidth<700;}
+function updateTileDetail(){
+  const el=$('#tileDetail');if(!el)return;
+  if(R.active&&R.pendingTiles>=20){
+    el.textContent='Sharpening… '+R.pendingTiles+' tiles';
+    el.classList.remove('hidden');
+  }else el.classList.add('hidden');
+}
+function setRealCamera(lat,lon,height,pitch=-8,heading=R.heading,roll=0){
+  if(!cesiumViewer||!window.Cesium)return;
+  cesiumViewer.camera.setView({
+    destination:Cesium.Cartesian3.fromDegrees(lon,lat,height),
+    orientation:{heading:Cesium.Math.toRadians(heading),
+      pitch:Cesium.Math.toRadians(pitch),roll:Cesium.Math.toRadians(roll)}});
+  const fr=cesiumViewer.camera.frustum;
+  if(fr&&'fov' in fr)fr.fov=Cesium.Math.toRadians(62+clamp(Math.abs(R.speed)/8.5,0,1)*12);
+  cesiumViewer.scene.requestRender();
+}
+function startPreloadDescent(){
+  if(!R.active||!cesiumViewer)return;
+  cancelAnimationFrame(R.preloadRaf);
+  R.riding=false;R.preloadStart=performance.now();
+  const views=[
+    {lat:REAL_START.lat,lon:REAL_START.lon,label:'Streaming Sejong-daero…'},
+    {lat:REAL_LANDMARKS[1].lat,lon:REAL_LANDMARKS[1].lon,label:'Prefetching the statues…'},
+    {lat:REAL_LANDMARKS[3].lat,lon:REAL_LANDMARKS[3].lon,label:'Prefetching Gwanghwamun…'},
+    {lat:REAL_LANDMARKS[5].lat,lon:REAL_LANDMARKS[5].lon,label:'Prefetching Gyeongbokgung…'}];
+  const box=$('#googleLoading');box.classList.remove('hidden');
+  $('#googleLoadBtns').classList.add('hidden');
+  const tick=now=>{
+    if(!R.active||!cesiumViewer)return;
+    const t=(now-R.preloadStart)/1000;
+    if(t<2.5){
+      const v=views[Math.min(views.length-1,Math.floor(t/2.5*views.length))];
+      // 140 m ellipsoid overview: stream each route area before street level.
+      setRealCamera(v.lat,v.lon,140,-52,0,0);
+      googlePct=Math.max(googlePct,96);
+      $('#googleLoadFill').style.width='96%';$('#googleLoadPct').textContent='96%';
+      $('#googleLoadText').textContent=v.label;
+      updateTileDetail();
+      R.preloadRaf=requestAnimationFrame(tick);return;
+    }
+    const k=clamp((t-2.5)/1.4,0,1),ease=k*k*(3-2*k);
+    const streetH=R.ground+1.7;
+    setRealCamera(R.lat,R.lon,lerp(140,streetH,ease),lerp(-52,-8,ease),R.heading,0);
+    $('#googleLoadFill').style.width=(96+k*4)+'%';
+    $('#googleLoadPct').textContent=Math.round(96+k*4)+'%';
+    $('#googleLoadText').textContent='Descending to Sejong-daero…';
+    updateTileDetail();
+    if(k<1){R.preloadRaf=requestAnimationFrame(tick);return;}
+    sampleRealGround();realCamera();
+    beginRealRiding();
+  };
+  R.preloadRaf=requestAnimationFrame(tick);
+}
+function applyRealQuality(){
+  if(!cesiumViewer)return;
+  const ts=cesiumViewer._tileset;
+  if(ts)ts.maximumScreenSpaceError=R.baseSSE+R.qualityTier*6;
+  cesiumViewer.resolutionScale=Math.max(.6,R.baseResolution*Math.pow(.85,R.qualityTier));
+  cesiumViewer.scene.requestRender();
 }
 function beginRealRiding(){
   if(!R.active||R.riding)return;
@@ -1395,22 +1471,20 @@ function sampleRealGround(){
 }
 function realCamera(){
   if(!cesiumViewer)return;
-  const camH=R.ground+1.7+R.hopY;
-  cesiumViewer.camera.setView({
-    destination:Cesium.Cartesian3.fromDegrees(R.lon,R.lat,camH),
-    orientation:{heading:Cesium.Math.toRadians(R.heading),
-      pitch:Cesium.Math.toRadians(-8-Math.abs(R.speed)*.25),
-      roll:Cesium.Math.toRadians(R.lean)}});
-  const fr=cesiumViewer.camera.frustum;
-  if(fr&&'fov' in fr)fr.fov=Cesium.Math.toRadians(62+clamp(Math.abs(R.speed)/8.5,0,1)*12);
-  cesiumViewer.scene.requestRender();
+  setRealCamera(R.lat,R.lon,R.ground+1.7+R.hopY,
+    -8-Math.abs(R.speed)*.25,R.heading,R.lean);
 }
 function realLoop(now){
   if(!R.active)return;
   R.raf=requestAnimationFrame(realLoop);
   const rawDt=clamp((now-R.lastT)/1000,0,.25);R.lastT=now;
-  if(rawDt>0){fpsEMA=lerp(fpsEMA,1/rawDt,.05);
-    $('#fps').textContent=Math.round(fpsEMA)+' FPS · real Seoul';}
+  if(rawDt>0){fpsEMA=lerp(fpsEMA,1/rawDt,.18);
+    $('#fps').textContent=Math.round(fpsEMA)+' FPS · real Seoul';
+    R.qualityT+=rawDt;
+    if(R.qualityT>=2){
+      R.qualityT=0;
+      if(fpsEMA<10&&R.qualityTier<2){R.qualityTier++;applyRealQuality();}
+    }}
   if(document.hidden||!R.riding||!cesiumViewer)return;
   const steps=Math.min(15,Math.max(1,Math.ceil(rawDt/(1/60)))),dt=rawDt/steps;
   for(let stepI=0;stepI<steps;stepI++)realStep(dt);
@@ -1478,7 +1552,7 @@ function realStep(dt){
 }
 function closeGoogle3D(){
   const wasReal=R.active;
-  R.active=false;R.riding=false;cancelAnimationFrame(R.raf);
+  R.active=false;R.riding=false;cancelAnimationFrame(R.raf);cancelAnimationFrame(R.preloadRaf);R.pendingTiles=0;updateTileDetail();
   document.body.classList.remove('real-mode');
   $('#handlebar').classList.add('hidden');
   $('#realSpeedo').classList.add('hidden');
@@ -1540,19 +1614,27 @@ async function openGoogle3D(key){
       sc.backgroundColor=Cesium.Color.fromCssColorString('#8ec9e8');
       sc.fog.enabled=false;sc.shadowMap.enabled=false;
       if(sc.postProcessStages&&sc.postProcessStages.fxaa)sc.postProcessStages.fxaa.enabled=false;
-      cesiumViewer.resolutionScale=Math.min(devicePixelRatio||1,1.0);
+      R.baseResolution=realIsMobile()?1.0:.85;
+      R.baseSSE=realIsMobile()?14:10;
+      cesiumViewer.resolutionScale=R.baseResolution;
       cesiumViewer.targetFrameRate=30;
       sc.screenSpaceCameraController.enableInputs=false;
     }
-    // Street-level camera BEFORE tiles load: never the default km-high aerial view.
-    R.heading=0;realCamera();
+    // 140 m ellipsoid overview BEFORE tiles load, so the route area streams in;
+    // startPreloadDescent() then drops to street level. Never km-high aerial.
+    R.heading=0;setRealCamera(R.lat,R.lon,140,-52,0,0);
     googleProgress(38,'Requesting Google photorealistic tiles…');
     if(cesiumViewer._tileset){cesiumViewer.scene.primitives.remove(cesiumViewer._tileset);cesiumViewer._tileset=null;}
     let tileset;
-    const tileOpts={maximumScreenSpaceError:24,skipLevelOfDetail:true,
-      immediatelyLoadDesiredLevelOfDetail:false,loadSiblings:false,
-      cullRequestsWhileMoving:true,cacheBytes:192*1024*1024,
-      maximumCacheOverflowBytes:64*1024*1024,showCreditsOnScreen:true};
+    R.baseSSE=realIsMobile()?14:10;R.qualityTier=0;R.qualityT=0;
+    const tileOpts={maximumScreenSpaceError:R.baseSSE,skipLevelOfDetail:true,
+      immediatelyLoadDesiredLevelOfDetail:true,loadSiblings:true,
+      cullRequestsWhileMoving:false,
+      dynamicScreenSpaceError:true,dynamicScreenSpaceErrorDensity:.00278,
+      dynamicScreenSpaceErrorFactor:4,dynamicScreenSpaceErrorHeightFalloff:.25,
+      cacheBytes:(realIsMobile()?384:512)*1024*1024,
+      maximumCacheOverflowBytes:(realIsMobile()?128:256)*1024*1024,
+      showCreditsOnScreen:true};
     if(Cesium.createGooglePhotorealistic3DTileset){
       // Cesium >=1.102: first arg is apiOptions {key,...}, second is tilesetOptions.
       // Passing the key string alone leaves key undefined -> Ion fallback -> tile 404s.
@@ -1567,19 +1649,18 @@ async function openGoogle3D(key){
     let maxPending=1;
     const ready=()=>{
       if(loaded)return;loaded=true;clearTimeout(googleTimer);
-      googleProgress(100,'Real Seoul ready — ride!');
-      $('#googleLoading').classList.add('hidden');
       sampleRealGround();
-      setTimeout(beginRealRiding,350);
+      startPreloadDescent();
     };
     if(tileset.tileVisible)tileset.tileVisible.addEventListener(()=>{
       R.tilesSeen++;
       if(R.tilesSeen===1)setTimeout(ready,1500);
     });
     if(tileset.loadProgress)tileset.loadProgress.addEventListener((pending,processing)=>{
-      maxPending=Math.max(maxPending,pending+processing);
-      const done=1-(pending+processing)/maxPending;
-      if(!loaded)googleProgress(45+done*50,'Streaming real Seoul tiles… ('+(pending+processing)+' tiles left)');
+      R.pendingTiles=pending+processing;updateTileDetail();
+      maxPending=Math.max(maxPending,R.pendingTiles);
+      const done=1-R.pendingTiles/maxPending;
+      if(!loaded)googleProgress(45+done*50,'Streaming real Seoul tiles… ('+R.pendingTiles+' tiles left)');
     });
     if(tileset.tileFailed)tileset.tileFailed.addEventListener(e=>{
       R.tileFails++;
@@ -1588,9 +1669,9 @@ async function openGoogle3D(key){
         'Tiles are failing: '+((e&&e.message)||'tile error')+' — you can ride anyway, retry, or go back.',true);
     });
     cesiumViewer._tileset=cesiumViewer.scene.primitives.add(tileset);
-    sampleRealGround();realCamera();
+    applyRealQuality();
+    setRealCamera(R.lat,R.lon,140,-52,0,0);
     googleProgress(48,'Streaming real Seoul tiles…');
-    realCamera();
     // start riding as soon as the street around the bike is visible
     setTimeout(()=>{if(G.googleOpen&&!loaded)ready();},8000); // ride anyway
   }catch(e){
