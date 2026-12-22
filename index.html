@@ -58,13 +58,38 @@ body.touch #hint{display:none}
 #giwaPanel .btn{width:100%;margin-top:8px}
 .warn{background:#fff3c4;border:2px dashed #b8860b;border-radius:10px;padding:8px;font-weight:700}
 #fallback{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:#fff8e1;padding:20px;text-align:center;font-weight:800}
-@media(max-width:560px){.pill{font-size:12px;padding:5px 8px}.stamp{width:25px;height:25px;font-size:12px}#stampbar{top:calc(88px + env(safe-area-inset-top))}.controls{grid-template-columns:1fr}}
+#vignette{position:fixed;inset:0;pointer-events:none;z-index:8;background:radial-gradient(ellipse at center,transparent 58%,rgba(10,20,35,.32) 100%)}
+body.photomode #vignette{background:radial-gradient(ellipse at center,transparent 46%,rgba(5,12,24,.55) 100%)}
+#objective{top:calc(92px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(23,32,42,.82);color:#ffd54f;border-radius:999px;padding:5px 14px;font-weight:900;font-size:13px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+#toast{bottom:calc(150px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%) scale(.8);background:#fff;border:3px solid #17202a;border-radius:999px;padding:7px 16px;font-weight:1000;opacity:0;transition:.18s}
+#toast.show{opacity:1;transform:translateX(-50%) scale(1)}
+.touch .btn.held,.btn.held{background:#ffd54f!important;color:#17202a;transform:scale(.93)}
+#googlePanel{position:fixed;z-index:22;top:calc(112px + env(safe-area-inset-top));right:10px;width:min(92vw,340px);background:#fffdf4;border:3px solid #17202a;border-radius:16px;box-shadow:6px 6px 0 rgba(0,0,0,.3);padding:14px;font-size:14px;line-height:1.45}
+#googlePanel h3{margin:0 0 6px}#googlePanel .btn{width:100%;margin-top:8px}
+#googlePanel input{width:100%;padding:10px;border:2px solid #17202a;border-radius:10px;font:inherit}
+#cesiumWrap{position:fixed;inset:0;z-index:25;background:#000}
+#cesiumWrap .bar{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;justify-content:space-between;align-items:center;z-index:2}
+#cesiumWrap .attr{background:rgba(255,255,255,.9);border-radius:10px;padding:6px 10px;font-size:12px;font-weight:700}
+#cesiumBox{position:absolute;inset:0}
+.card{background-image:linear-gradient(rgba(255,252,244,.93),rgba(255,252,244,.97)),url('photos/gwanghwamun.jpg');background-size:cover;background-position:center}
+@media(max-width:560px){
+ .pill{font-size:11px;padding:4px 7px}.stamp{width:23px;height:23px;font-size:11px}
+ #topbar{left:8px;right:86px;transform:none;width:auto;justify-content:flex-start}
+ #stampbar{top:calc(74px + env(safe-area-inset-top));left:8px;transform:none}
+ #objective{top:calc(106px + env(safe-area-inset-top));left:8px;transform:none;font-size:12px;max-width:calc(100vw - 100px)}
+ #cornerBtns{right:8px}#cornerBtns .btn{padding:6px 7px;font-size:11px}
+ #hint{bottom:calc(148px + env(safe-area-inset-bottom));white-space:normal;text-align:center;width:calc(100vw - 170px);border-radius:14px}
+ .controls{grid-template-columns:1fr}
+ #giwaPanel,#googlePanel{top:auto;bottom:calc(150px + env(safe-area-inset-bottom));right:8px;left:8px;width:auto;max-height:52dvh;overflow:auto}
+ .touch .big{width:68px;height:68px}#steerBtns .btn{width:60px;height:60px}
+}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
 <body>
 <div id="game"></div>
 <div id="flash"></div>
+<div id="vignette"></div>
 <div class="hud" id="topbar">
   <span class="pill">🚲 <b id="speed">0</b> km/h</span>
   <span class="pill">⏱ <b id="time">0:00</b></span>
@@ -72,12 +97,16 @@ body.touch #hint{display:none}
   <span class="pill">🏯 <b id="stampCount">0/6</b> stamps</span>
 </div>
 <div class="hud" id="stampbar"></div>
+<div class="hud" id="objective">🏯 Collect 6 landmark stamps</div>
+<div class="hud" id="toast"></div>
 <div class="hud" id="popup"><div class="big" id="popupBig">STAMP!</div><div class="sub" id="popupSub"></div></div>
 <div class="hud" id="cornerBtns">
   <button class="btn" id="giwaBtn" type="button">⛓ GIWA</button>
   <button class="btn" id="camBtn" type="button">📷 Camera</button>
   <button class="btn" id="bellBtn" type="button">🔔 Bell</button>
   <button class="btn" id="muteBtn" type="button">🔊 Sound</button>
+  <button class="btn" id="photoBtn" type="button">📸 Photo</button>
+  <button class="btn" id="googleBtn" type="button">🌍 GOOGLE 3D</button>
 </div>
 <div class="touch" id="steerBtns">
   <button class="btn" id="leftBtn" type="button" aria-label="Steer left">◀</button>
@@ -102,7 +131,7 @@ body.touch #hint{display:none}
       <div>🔔 <b>B</b> — bell (people hop aside)</div><div>📷 <b>C</b> — camera view</div>
     </div>
     <button class="btn" id="startBtn" type="button">▶ START RIDE</button>
-    <p style="font-size:13px;opacity:.75">Free ride anywhere. Optional: record your ride on GIWA Sepolia testnet.</p>
+    <p style="font-size:13px;opacity:.75">Free ride anywhere. Real landmark photos: Wikimedia Commons (see CREDITS.md). Optional: record your ride on GIWA Sepolia testnet, or open 🌍 GOOGLE 3D with your own Google key.</p>
   </div>
 </div>
 
@@ -133,6 +162,20 @@ body.touch #hint{display:none}
   <button class="btn" id="faucetBtn" type="button">💧 Get test ETH (faucet)</button>
   <button class="btn" id="closeGiwa" type="button">Close</button>
 </div>
+<div id="googlePanel" class="hidden">
+  <h3>🌍 Google Photorealistic 3D</h3>
+  <p>See the real Gwanghwamun in Google's photorealistic 3D tiles. This needs <b>your own</b> Google Map Tiles API key (Google requires billing on the key). Your key is stored only in this browser (localStorage) and sent only to Google.</p>
+  <p>1. Create a key: <a href="https://developers.google.com/maps/documentation/tile/3d-tiles" target="_blank" rel="noopener">Google 3D Tiles docs</a><br>2. Paste it here, then open the view.</p>
+  <input id="googleKey" type="password" placeholder="Paste your Google Map Tiles API key" autocomplete="off">
+  <button class="btn" id="googleOpen" type="button">🌍 Open GOOGLE 3D view</button>
+  <button class="btn" id="googleClose" type="button">Close</button>
+  <div id="googleStatus" style="font-weight:800;margin-top:6px"></div>
+</div>
+<div id="cesiumWrap" class="hidden">
+  <div id="cesiumBox"></div>
+  <div class="bar"><span class="attr">Imagery © Google — Photorealistic 3D Tiles (your API key)</span>
+  <button class="btn" id="cesiumClose" type="button">✕ Back to game</button></div>
+</div>
 <div id="fallback"><div>🚲 This ride needs a modern browser with WebGL + internet (Three.js CDN).<br>Please try a recent Chrome / Safari / Edge.</div></div>
 
 <script type="module">
@@ -152,7 +195,9 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.5:1.75));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.08;
+renderer.toneMappingExposure=1.1;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 $('#game').appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x8ec9e8);
@@ -161,7 +206,13 @@ const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.08,600);
 camera.rotation.order='YXZ';
 scene.add(new THREE.HemisphereLight(0xcfe8ff,0x7a9a6a,.95));
 const sun=new THREE.DirectionalLight(0xfff2d8,2.0);
-sun.position.set(60,90,40);scene.add(sun);
+sun.position.set(60,90,40);scene.add(sun);scene.add(sun.target);
+sun.castShadow=true;
+sun.shadow.mapSize.set(isMobile?1024:2048,isMobile?1024:2048);
+sun.shadow.camera.left=-58;sun.shadow.camera.right=58;
+sun.shadow.camera.top=58;sun.shadow.camera.bottom=-58;
+sun.shadow.camera.near=10;sun.shadow.camera.far=260;
+sun.shadow.bias=-0.0006;sun.shadow.normalBias=.03;
 const fill=new THREE.DirectionalLight(0xbfe0ff,.45);fill.position.set(-50,40,-60);scene.add(fill);
 
 /* ---------- procedural textures ---------- */
@@ -267,6 +318,33 @@ const M={
   glass:new THREE.MeshStandardMaterial({map:windowTex,roughness:.35,metalness:.25}),
   glass2:new THREE.MeshStandardMaterial({map:windowTex2,roughness:.6}),
 };
+/* ---- real photos (Wikimedia Commons, CC — see CREDITS.md) ---- */
+const photoLoader=new THREE.TextureLoader();
+function photoTex(file,rx=1,ry=1,mirror=false){
+  const t=photoLoader.load('photos/'+file,undefined,undefined,()=>{});
+  t.wrapS=t.wrapT=mirror?THREE.MirroredRepeatWrapping:THREE.RepeatWrapping;
+  t.repeat.set(rx,ry);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
+  return t;
+}
+M.tile.map=photoTex('tile_crop.jpg',5,2,true);            // real giwa roof tiles
+M.dancheong.map=photoTex('dancheong_crop.jpg',4,1,true);  // real dancheong painting
+M.stone.map=photoTex('brick_crop.jpg',3,1.4,true);        // real palace stone brick
+M.gravel.map=photoTex('gravel.jpg',20,20,true);           // real gravel
+M.road.map=photoTex('asphalt.jpg',5,36,true);             // real asphalt
+M.plaza.map=photoTex('brick_crop.jpg',10,10,true);
+M.plaza.color=new THREE.Color(0xd8cfbc);
+M.glass.map=photoTex('facade_crop.jpg',1,1);              // real Seoul building facade
+M.glass2.map=photoTex('sejongdaero_crop.jpg',1,1);        // real Sejong-daero buildings
+M.water.map=photoTex('gyeonghoeru_facade.jpg',1,1);       // pond reflection tint
+M.water.metalness=.75;M.water.roughness=.14;M.water.opacity=.82;
+const waterTex=M.water.map;
+for(const m of[M.tile,M.dancheong,M.stone,M.gravel,M.road,M.plaza,M.glass,M.glass2,M.water])m.needsUpdate=true;
+function photoPlane(file,w,h,x,y,z,ry=0,opacity=1){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
+    new THREE.MeshStandardMaterial({map:photoTex(file),roughness:.92,transparent:opacity<1,opacity,
+      polygonOffset:true,polygonOffsetFactor:-2}));
+  m.position.set(x,y,z);m.rotation.y=ry;scene.add(m);return m;
+}
 const boxGeo=new THREE.BoxGeometry(1,1,1);
 const cylGeo=new THREE.CylinderGeometry(.5,.5,1,10);
 const sphGeo=new THREE.SphereGeometry(.5,12,10);
@@ -317,6 +395,14 @@ function blobShadow(parent,x,z,r=.8,op=.28){
 
 /* ---------- sky, mountains, clouds ---------- */
 {
+  const skyDome=new THREE.Mesh(new THREE.SphereGeometry(480,24,14),new THREE.ShaderMaterial({
+    side:THREE.BackSide,depthWrite:false,fog:false,
+    vertexShader:'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'varying vec3 vP;void main(){float h=normalize(vP).y;vec3 c=mix(vec3(.86,.93,.98),vec3(.25,.55,.88),smoothstep(-.05,.55,h));gl_FragColor=vec4(c,1.0);}'}));
+  scene.add(skyDome);
+  const mtn=new THREE.Mesh(new THREE.PlaneGeometry(580,120),
+    new THREE.MeshBasicMaterial({map:photoTex('bukaksan_pano.jpg'),fog:false}));
+  mtn.position.set(0,44,-292);scene.add(mtn);   // real Bukaksan photo backdrop
   const sunBall=sph(scene,new THREE.MeshBasicMaterial({color:0xfff3b0}),150,120,-260,26);
   sunBall.material.fog=false;
   const ridge=(z,h,col,seed)=>{
@@ -587,7 +673,7 @@ function statueFigure(mat,scale=1,seated=false){
 /* royal guards at gate + courtyard */
 const guards=[];
 function guard(x,z,ry){
-  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;scene.add(g);
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;g.scale.setScalar(.62);scene.add(g);
   const uniform=new THREE.MeshStandardMaterial({color:pick([0xc62828,0x1565c0,0xf9a825]),roughness:.85});
   cyl(g,uniform,-.28,.75,0,.2,1.5);cyl(g,uniform,.28,.75,0,.2,1.5);
   cyl(g,uniform,0,2,0,.52,1.35);
@@ -602,6 +688,14 @@ function guard(x,z,ry){
 }
 for(let i=0;i<4;i++){guard(-6.5-i*2.6,-31.5,Math.PI);guard(6.5+i*2.6,-31.5,Math.PI);}
 for(let i=0;i<3;i++){guard(-8,-104-i*5,Math.PI/2);guard(8,-104-i*5,-Math.PI/2);}
+/* real-photo facades blended on the 3D geometry (arches stay ride-through) */
+photoPlane('gwanghwamun_upper.jpg',37,15.5,0,15.4,-35.15);          // gate pavilion + roofs
+photoPlane('geunjeongjeon_facade.jpg',31,13.5,0,7.6,-113.1);        // throne hall front
+photoPlane('gyeonghoeru_facade.jpg',16.5,10.5,-44,6.2,-135.1,0,.94); // pond pavilion
+photoPlane('yi_sunsin.jpg',7.4,5,9,2.7,72,-.45);                    // statue photo board
+photoPlane('king_sejong.jpg',7.4,4.6,-9,2.7,18,.45);
+for(const sd of[-1,1])for(const z of[112,72,32,-8])
+  photoPlane(sd<0?'sejongdaero_crop.jpg':'building_facade.jpg',19,27,sd*31.6,14,z,sd<0?Math.PI/2:-Math.PI/2);
 
 /* ---------- traffic: buses & cars ---------- */
 const vehicles=[];
@@ -640,7 +734,7 @@ for(const [x,z] of[[-19,96],[19,96],[-19,42],[19,42],[-19,-8],[19,-8]]){
 const people=[];
 const skinMats=[0xf0c8a0,0xe2b58c,0xc98d64].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.85}));
 function person(x,z,area){
-  const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+  const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(.58);scene.add(g);
   const shirt=new THREE.MeshStandardMaterial({color:pick([0xe57373,0x64b5f6,0x81c784,0xffd54f,0xba68c8,0xfff176,0x4db6ac,0xf06292]),roughness:.9});
   const pants=new THREE.MeshStandardMaterial({color:pick([0x37474f,0x5d4037,0x283593,0x616161]),roughness:.9});
   const legL=cyl(g,pants,-.2,.55,0,.17,1.1),legR=cyl(g,pants,.2,.55,0,.17,1.1);
@@ -654,7 +748,7 @@ function person(x,z,area){
   const p={g,legL,legR,armL,armR,area,tx:x,tz:z,speed:rand(.9,1.6),phase:rand(0,6),hop:0,hopVx:0,hopVz:0,wait:rand(0,2)};
   people.push(p);return p;
 }
-for(let i=0;i<16;i++)person(rand(-7,7),rand(-24,132),'plaza');
+for(let i=0;i<16;i++){let px=rand(-7,7),pz=rand(-24,108);if(Math.hypot(px-5,pz-126)<20)pz=100;person(px,pz,'plaza');}
 for(let i=0;i<12;i++)person(rand(-26,26),rand(-158,-52),'palace');
 for(let i=0;i<6;i++)person(rand(-22,22),rand(-58,-46),'palace');
 const pigeons=[];
@@ -689,7 +783,7 @@ function buildBike(){
   box(g,M.black,0,1.28,-.3,.42,.1,.5);                       // saddle
   const bar=cyl(g,M.black,0,1.32,.66,.035,1.05);bar.rotation.z=Math.PI/2;
   const basket=box(g,new THREE.MeshStandardMaterial({color:0xb08954,roughness:.9}),0,1.05,.95,.62,.45,.42);
-  sph(g,M.cherry,-.15,1.34,.95,.3);sph(g,M.leaf,.16,1.36,.9,.32);
+  sph(g,M.cherry,-.13,1.3,.95,.16);sph(g,M.leaf,.14,1.31,.9,.17);
   const pedalL=box(g,M.black,-.3,.62,.05,.34,.07,.22),pedalR=box(g,M.black,.3,.62,.05,.34,.07,.22);
   return{g,wF,wB,pedalL,pedalR,bar};
 }
@@ -698,7 +792,7 @@ const rider=new THREE.Group();scene.add(rider);
 const riderParts={};
 {
   const jacket=new THREE.MeshStandardMaterial({color:0x1565c0,roughness:.85});
-  const pants=new THREE.MeshStandardMaterial({color:0x263238,roughness:.9});
+  const pants=new THREE.MeshStandardMaterial({color:0x3f51b5,roughness:.9});
   const torso=cyl(rider,jacket,0,1.85,-.12,.42,1.05);torso.rotation.x=.32;
   sph(rider,pick(skinMats),0,2.62,.08,.66,.74);
   const helmet=sph(rider,new THREE.MeshStandardMaterial({color:0xffd54f,roughness:.4}),0,2.82,.02,.72,.46);
@@ -706,10 +800,13 @@ const riderParts={};
   riderParts.armL=tube(rider,jacket,new THREE.Vector3(-.42,2.18,.02),new THREE.Vector3(-.5,1.34,.66),.13);
   riderParts.armR=tube(rider,jacket,new THREE.Vector3(.42,2.18,.02),new THREE.Vector3(.5,1.34,.66),.13);
   sph(rider,pick(skinMats),-.5,1.32,.66,.2);sph(rider,pick(skinMats),.5,1.32,.66,.2);
-  riderParts.thighL=tube(rider,pants,new THREE.Vector3(-.24,1.42,-.28),new THREE.Vector3(-.3,.95,.18),.16);
-  riderParts.thighR=tube(rider,pants,new THREE.Vector3(.24,1.42,-.28),new THREE.Vector3(.3,.95,.18),.16);
-  riderParts.shinL=tube(rider,pants,new THREE.Vector3(-.3,.95,.18),new THREE.Vector3(-.3,.62,.05),.13);
-  riderParts.shinR=tube(rider,pants,new THREE.Vector3(.3,.95,.18),new THREE.Vector3(.3,.62,.05),.13);
+  riderParts.thighL=tube(rider,pants,new THREE.Vector3(-.24,1.42,-.28),new THREE.Vector3(-.3,.95,.18),.19);
+  riderParts.thighR=tube(rider,pants,new THREE.Vector3(.24,1.42,-.28),new THREE.Vector3(.3,.95,.18),.19);
+  riderParts.shinL=tube(rider,pants,new THREE.Vector3(-.3,.95,.18),new THREE.Vector3(-.3,.62,.05),.15);
+  riderParts.shinR=tube(rider,pants,new THREE.Vector3(.3,.95,.18),new THREE.Vector3(.3,.62,.05),.15);
+  riderParts.shoeL=box(rider,M.white,-.3,.6,.14,.24,.14,.52);
+  riderParts.shoeR=box(rider,M.white,.3,.6,.14,.24,.14,.52);
+  box(rider,M.red,0,1.98,-.52,.62,.78,.3); // backpack
   blobShadow(rider,0,0,1.15,.3).scale.set(.8,1.6,1);
 }
 /* first-person cockpit attached to camera */
@@ -731,10 +828,15 @@ let cockpitWheel,cockpitBar;
   cockpitWheel=new THREE.Group();cockpitWheel.position.set(0,-1.28,-1.12);cockpit.add(cockpitWheel);
   const tire=new THREE.Mesh(new THREE.TorusGeometry(.52,.05,10,28),M.black);cockpitWheel.add(tire);
   for(let i=0;i<3;i++){const s=box(cockpitWheel,M.white,0,0,0,.03,1,.03);s.rotation.z=i*Math.PI/3;}
-  const basket=box(cockpit,new THREE.MeshStandardMaterial({color:0xb08954,roughness:.9}),0,-.78,-1.02,.56,.4,.38);
-  sph(cockpit,M.cherry,-.13,-.52,-1.02,.26);sph(cockpit,M.leaf,.14,-.5,-.98,.28);
+  const basket=box(cockpit,new THREE.MeshStandardMaterial({color:0xb08954,roughness:.9}),0,-.94,-1.14,.44,.3,.3);
+  sph(cockpit,M.cherry,-.1,-.76,-1.14,.11);sph(cockpit,M.leaf,.11,-.75,-1.1,.12);
 }
 
+/* sun shadows on the whole scene (cockpit excluded) */
+scene.traverse(o=>{
+  if(o.isMesh&&o.material&&!o.material.transparent){o.castShadow=true;o.receiveShadow=true;}
+});
+cockpit.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});
 /* ---------- audio ---------- */
 let AC=null,master=null,windGain=null,muted=false,pluckTimer=0,birdTimer=3;
 function initAudio(){
@@ -793,7 +895,7 @@ const G={
   pos:new THREE.Vector3(5,0,126),theta:0,speed:0,steer:0,lean:0,
   vy:0,jumpY:0,grounded:true,pedalPhase:0,
   time:0,dist:0,topSpeed:0,stamps:new Set(),camMode:0,
-  bellAt:-9,crashCool:0,quality:1,
+  bellAt:-9,crashCool:0,quality:1,photo:false,
 };
 const input={pedal:false,brake:false,left:false,right:false};
 const stampbar=$('#stampbar');
@@ -807,6 +909,12 @@ function popup(big,sub){
   const p=$('#popup');p.classList.add('show');
   clearTimeout(popup._t);popup._t=setTimeout(()=>p.classList.remove('show'),2100);
 }
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),1200);}
+function updateObjective(){
+  const next=LANDMARKS.find(l=>!G.stamps.has(l.id));
+  $('#objective').textContent=next?('🎯 Next stamp: '+next.icon+' '+next.name):'🏆 All 6 stamps — ride free!';
+}
 function collectStamp(l){
   if(G.stamps.has(l.id))return;
   G.stamps.add(l.id);
@@ -814,7 +922,7 @@ function collectStamp(l){
   $('#stampCount').textContent=G.stamps.size+'/6';
   const fl=$('#flash');fl.style.transition='none';fl.style.opacity=.75;
   requestAnimationFrame(()=>{fl.style.transition='opacity .45s';fl.style.opacity=0;});
-  popup(l.icon+' STAMP!',l.name+'  ·  '+G.stamps.size+' / 6');
+  popup(l.icon+' STAMP!',l.name+'  ·  '+G.stamps.size+' / 6');updateObjective();
   sfx.stamp();
   if(navigator.vibrate)navigator.vibrate(60);
   if(G.stamps.size===LANDMARKS.length&&!G.freeRide)setTimeout(finishRide,1400);
@@ -834,11 +942,12 @@ function resetRide(){
   G.pos.set(5,0,126);G.theta=0;G.speed=0;G.steer=0;G.vy=0;G.jumpY=0;
   G.time=0;G.dist=0;G.topSpeed=0;G.stamps.clear();G.finished=false;G.freeRide=false;
   document.querySelectorAll('.stamp').forEach(e=>e.classList.remove('got'));
-  $('#stampCount').textContent='0/6';
+  $('#stampCount').textContent='0/6';updateObjective();
   $('#resultScreen').classList.add('hidden');
 }
 function ringBell(){
-  initAudio();sfx.bell();G.bellAt=G.time;
+  initAudio();sfx.bell();G.bellAt=G.time;toast('🔔 Ding ding!');
+  const bb=$('#bellBtn');bb.classList.add('held');setTimeout(()=>bb.classList.remove('held'),260);
   for(const p of people){
     const dx=p.g.position.x-G.pos.x,dz=p.g.position.z-G.pos.z,d=Math.hypot(dx,dz);
     if(d<13&&d>.1){p.hop=1;p.hopVx=dx/d*3.2;p.hopVz=dz/d*3.2;}
@@ -855,7 +964,8 @@ function scatterPigeons(radius=7){
 }
 function hop(){
   if(!G.started||!G.grounded)return;
-  G.vy=4.6;G.grounded=false;sfx.hop();
+  G.vy=4.6;G.grounded=false;sfx.hop();toast('⬆ Hop!');
+  const jb=$('#jumpBtn');jb.classList.add('held');setTimeout(()=>jb.classList.remove('held'),260);
 }
 function toggleCam(){
   G.camMode=(G.camMode+1)%2;
@@ -881,11 +991,15 @@ addEventListener('keyup',e=>{
 });
 function holdBtn(id,key){
   const el=$(id);
-  const on=e=>{e.preventDefault();input[key]=true;initAudio();};
-  const off=e=>{e.preventDefault();input[key]=false;};
+  const on=e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId);}catch(_){ }
+    input[key]=true;el.classList.add('held');initAudio();if(AC&&AC.state==='suspended')AC.resume();};
+  const off=e=>{e.preventDefault();input[key]=false;el.classList.remove('held');};
   el.addEventListener('pointerdown',on);
-  el.addEventListener('pointerup',off);el.addEventListener('pointerleave',off);el.addEventListener('pointercancel',off);
+  el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);
+  el.addEventListener('contextmenu',e=>e.preventDefault());
 }
+addEventListener('blur',()=>{for(const k in input)input[k]=false;
+  document.querySelectorAll('.held').forEach(e=>e.classList.remove('held'));});
 holdBtn('#pedalBtn','pedal');holdBtn('#brakeBtn','brake');
 holdBtn('#leftBtn','left');holdBtn('#rightBtn','right');
 $('#jumpBtn').addEventListener('click',()=>{initAudio();hop();});
@@ -910,6 +1024,70 @@ $('#shareBtn').addEventListener('click',async()=>{
   const text=`🚲🏯 I biked around Gwanghwamun on GIWA! ${G.stamps.size}/6 stamps · ${fmtTime(G.time)} · ${Math.round(G.dist)}m · top ${Math.round(G.topSpeed*3.6)}km/h\nhttps://oneway8.github.io/museum-of-forbidden-urges/`;
   try{await navigator.clipboard.writeText(text);$('#shareMsg').textContent='Copied! Paste it anywhere 📋';}
   catch(e){$('#shareMsg').textContent=text;}
+});
+
+/* ---------- photo mode + optional Google 3D Tiles (player's own key) ---------- */
+$('#photoBtn').addEventListener('click',e=>{
+  G.photo=!G.photo;document.body.classList.toggle('photomode',G.photo);
+  renderer.toneMappingExposure=G.photo?1.22:1.1;
+  e.target.classList.toggle('held',G.photo);
+  toast(G.photo?'📸 PHOTO MODE — real textures + shadows':'📸 Photo mode off');
+});
+let cesiumViewer=null;
+const gStatus=t=>{$('#googleStatus').textContent=t;};
+$('#googleBtn').addEventListener('click',()=>{
+  $('#googlePanel').classList.toggle('hidden');
+  const saved=localStorage.getItem('gmapsTilesKey');
+  if(saved)$('#googleKey').value=saved;
+});
+$('#googleClose').addEventListener('click',()=>$('#googlePanel').classList.add('hidden'));
+function loadCesium(){
+  return new Promise((res,rej)=>{
+    if(window.Cesium)return res();
+    const css=document.createElement('link');css.rel='stylesheet';
+    css.href='https://cesium.com/downloads/cesiumjs/releases/1.122/Build/Cesium/Widgets/widgets.css';
+    document.head.appendChild(css);
+    const js=document.createElement('script');
+    js.src='https://cesium.com/downloads/cesiumjs/releases/1.122/Build/Cesium/Cesium.js';
+    js.onload=()=>res();js.onerror=()=>rej(new Error('Cesium failed to load'));
+    document.head.appendChild(js);
+  });
+}
+$('#googleOpen').addEventListener('click',async()=>{
+  const key=$('#googleKey').value.trim();
+  if(!key){gStatus('Paste your own Google Map Tiles API key first — see the docs link above.');return;}
+  localStorage.setItem('gmapsTilesKey',key);
+  gStatus('Loading Google Photorealistic 3D Tiles…');
+  try{
+    await loadCesium();
+    $('#cesiumWrap').classList.remove('hidden');
+    if(!cesiumViewer){
+      cesiumViewer=new Cesium.Viewer('cesiumBox',{baseLayer:false,geocoder:false,homeButton:false,
+        sceneModePicker:false,navigationHelpButton:false,animation:false,timeline:false,
+        fullscreenButton:false,infoBox:false,selectionIndicator:false});
+      cesiumViewer.scene.globe.show=false;
+    }
+    if(cesiumViewer._tileset){cesiumViewer.scene.primitives.remove(cesiumViewer._tileset);}
+    let tileset;
+    if(Cesium.createGooglePhotorealistic3DTileset){
+      tileset=await Cesium.createGooglePhotorealistic3DTileset(key);
+    }else{
+      tileset=await Cesium.Cesium3DTileset.fromUrl(
+        'https://tile.googleapis.com/v1/3dtiles/root.json?key='+encodeURIComponent(key),
+        {showCreditsOnScreen:true});
+    }
+    cesiumViewer._tileset=cesiumViewer.scene.primitives.add(tileset);
+    cesiumViewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(126.9769,37.5715,420),
+      orientation:{heading:Cesium.Math.toRadians(0),pitch:Cesium.Math.toRadians(-32),roll:0},duration:0});
+    gStatus('');
+  }catch(e){
+    $('#cesiumWrap').classList.add('hidden');
+    gStatus('Google 3D failed ('+(e.message||e)+'). Check your key has Map Tiles API enabled. The game still works!');
+  }
+});
+$('#cesiumClose').addEventListener('click',()=>{
+  $('#cesiumWrap').classList.add('hidden');
+  if(cesiumViewer){cesiumViewer.destroy();cesiumViewer=null;$('#cesiumBox').innerHTML='';}
 });
 
 /* ---------- GIWA Sepolia ---------- */
@@ -992,8 +1170,9 @@ function updateBike(dt){
   }
   G.speed=clamp(G.speed,-1.6,MAX);
   if(Math.abs(G.speed)<.02&&!input.pedal&&!input.brake)G.speed=0;
-  const turnRate=G.steer*clamp(Math.abs(G.speed)/3.2,0,1.35)*1.15*Math.sign(G.speed||1);
+  const turnRate=G.steer*clamp(Math.abs(G.speed)/2.4,0,1.35)*1.15*Math.sign(G.speed||1);
   G.theta+=turnRate*dt;
+  if(Math.abs(G.speed)<.6&&input.pedal)G.theta+=G.steer*dt*.75; // steer visibly from a standstill
   G.lean=lerp(G.lean,-G.steer*clamp(Math.abs(G.speed)/MAX,0,1)*.42,1-Math.exp(-dt*6));
   const f=forwardVec();
   const prev=G.pos.clone();
@@ -1029,6 +1208,7 @@ function updateBike(dt){
   if(Math.abs(G.speed)>3.2)scatterPigeons(6.5);
 }
 function updateWorld(dt,t){
+  if(waterTex){waterTex.offset.x=Math.sin(t*.13)*.02;waterTex.offset.y=t*.008%1;}
   for(const c of __clouds){c.position.x+=dt*1.1;if(c.position.x>230)c.position.x=-230;}
   flagMeshes.forEach((f,i)=>{f.rotation.y=Math.sin(t*2.2+i)*.28;f.scale.x=1+Math.sin(t*3.1+i*1.7)*.06;});
   guards.forEach(gd=>{gd.flag.rotation.x=Math.sin(t*2.4+gd.phase)*.22;gd.g.position.y=Math.abs(Math.sin(t*1.6+gd.phase))*.03;});
@@ -1116,23 +1296,30 @@ function updateCamera(dt){
   const pp=G.pedalPhase;
   bike.pedalL.position.y=.62+Math.sin(pp)*.17;bike.pedalL.position.z=.05+Math.cos(pp)*.17;
   bike.pedalR.position.y=.62+Math.sin(pp+Math.PI)*.17;bike.pedalR.position.z=.05+Math.cos(pp+Math.PI)*.17;
-  riderParts.thighL.rotation.x=Math.sin(pp)*.35;riderParts.thighR.rotation.x=Math.sin(pp+Math.PI)*.35;
-  riderParts.shinL.rotation.x=Math.cos(pp)*.3;riderParts.shinR.rotation.x=Math.cos(pp+Math.PI)*.3;
+  riderParts.thighL.rotation.x=Math.sin(pp)*.26;riderParts.thighR.rotation.x=Math.sin(pp+Math.PI)*.26;
+  riderParts.shinL.rotation.x=Math.cos(pp)*.22;riderParts.shinR.rotation.x=Math.cos(pp+Math.PI)*.22;
+  riderParts.shoeL.position.set(-.3,.62+Math.sin(pp)*.17,.14+Math.cos(pp)*.17);
+  riderParts.shoeR.position.set(.3,.62+Math.sin(pp+Math.PI)*.17,.14+Math.cos(pp+Math.PI)*.17);
+  bike.wF.rotation.order='YXZ';bike.wF.rotation.y=G.steer*.42;
   cockpitBar.rotation.z=G.steer*.38;
   const fp=G.camMode===0;
   cockpit.visible=fp;bike.g.visible=!fp;rider.visible=!fp;
   if(fp){
     camera.position.set(G.pos.x,1.58+G.jumpY+bob,G.pos.z);
     camera.rotation.set(-.055+G.lean*.12,-G.theta,G.lean);
-    camera.fov=lerp(camera.fov,68+clamp(Math.abs(G.speed)/7.8,0,1)*9,dt*4);
+    camera.fov=lerp(camera.fov,(G.photo?60:68)+clamp(Math.abs(G.speed)/7.8,0,1)*9,dt*4);
   }else{
-    const back=G.pos.clone().addScaledVector(f,-7.6);back.y=3.4+G.jumpY*.6;
+    const side=new THREE.Vector3(f.z,0,-f.x);
+    const back=G.pos.clone().addScaledVector(f,-6.6).addScaledVector(side,1.5);
+    back.y=2.9+G.jumpY*.6;
     camera.position.lerp(back,1-Math.exp(-dt*5));
-    const look=G.pos.clone().addScaledVector(f,5);look.y=1.5+G.jumpY;
+    const look=G.pos.clone().addScaledVector(f,4.5);look.y=1.4+G.jumpY;
     camera.lookAt(look);camera.rotation.z+=G.lean*.35;
     camera.fov=lerp(camera.fov,62,dt*4);
   }
   camera.updateProjectionMatrix();
+  sun.position.set(G.pos.x+55,85,G.pos.z+35);
+  sun.target.position.copy(G.pos);sun.target.updateMatrixWorld();
   // wind streaks around rider
   wind.visible=Math.abs(G.speed)>2.4&&G.quality>0;
   if(wind.visible){

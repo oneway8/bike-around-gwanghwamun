@@ -33,3 +33,16 @@ Connect a wallet, switch/add GIWA Sepolia (chain ID 91342), and record your ride
 ## Tech
 
 Single-file Three.js (CDN) scene: procedural canvas textures (giwa tiles, dancheong, windows, stone, flags), low-poly palace/gate/statues, pedestrians, pigeons, traffic, WebAudio bell/wind/birds/plucks, auto quality scaling for low-end devices.
+
+## Real photos + Google 3D
+
+Landmark facades, giwa roof tiles, dancheong, palace stone, asphalt, gravel,
+building facades and the Bukaksan backdrop use real Wikimedia Commons photos
+(CC0 / CC BY / CC BY-SA, license-checked per file — see `CREDITS.md`, files in
+`photos/`). Sun shadows, ACES tone mapping, a reflective pond and a 📸 Photo
+mode add realism.
+
+The 🌍 GOOGLE 3D button opens Google Photorealistic 3D Tiles over Gwanghwamun
+via CesiumJS, but only with **your own** Google Map Tiles API key (Google
+requires billing on the key). The key is stored only in your browser's
+localStorage and sent only to Google. No Google imagery is bundled or scraped.
