@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Bike Around Gwanghwamun — on GIWA</title>
+<meta name="description" content="Ride a bike from Sejong-daero through Gwanghwamun into Gyeongbokgung. Collect landmark stamps and record your ride on GIWA Sepolia.">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#8ec9e8;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#17202a}
+#game{position:fixed;inset:0;touch-action:none}
+canvas{display:block}
+.hud{position:fixed;z-index:10;pointer-events:none}
+#topbar{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:min(96vw,760px)}
+.pill{background:rgba(255,255,255,.92);border:2px solid #17202a;border-radius:999px;padding:6px 12px;font-weight:900;font-size:14px;box-shadow:3px 3px 0 rgba(0,0,0,.25);white-space:nowrap}
+.pill b{color:#c62828}
+#stampbar{top:calc(52px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:4px}
+.stamp{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.55);border:2px dashed rgba(23,32,42,.55);display:grid;place-items:center;font-size:15px;filter:grayscale(1);opacity:.65}
+.stamp.got{background:#fff3c4;border:2px solid #c62828;filter:none;opacity:1;transform:rotate(-8deg) scale(1.08)}
+#popup{top:24%;left:50%;transform:translate(-50%,-50%) rotate(-3deg) scale(.7);background:#fff;border:4px solid #17202a;border-radius:16px;box-shadow:7px 7px 0 rgba(0,0,0,.3);padding:14px 22px;text-align:center;opacity:0;transition:.25s cubic-bezier(.2,1.8,.4,1)}
+#popup.show{opacity:1;transform:translate(-50%,-50%) rotate(-3deg) scale(1)}
+#popup .big{font-size:clamp(24px,6vw,42px);font-weight:1000;color:#c62828}
+#popup .sub{font-weight:800}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9;transition:opacity .45s}
+#hint{bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:rgba(23,32,42,.78);color:#fff;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis}
+button{font:inherit;cursor:pointer}
+.btn{pointer-events:auto;border:3px solid #17202a;border-radius:16px;background:#fff;font-weight:1000;box-shadow:4px 4px 0 rgba(0,0,0,.3);padding:12px 16px}
+.btn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 rgba(0,0,0,.3)}
+#cornerBtns{top:calc(10px + env(safe-area-inset-top));right:10px;display:flex;flex-direction:column;gap:6px}
+#cornerBtns .btn{padding:8px 10px;border-radius:12px;font-size:13px}
+#giwaBtn{background:#17202a;color:#ffd54f}
+.touch{position:fixed;z-index:11;display:none;gap:8px;pointer-events:none}
+.touch .btn{pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:none}
+#steerBtns{left:12px;bottom:calc(54px + env(safe-area-inset-bottom))}
+#pedalBtns{right:12px;bottom:calc(54px + env(safe-area-inset-bottom));flex-direction:column;align-items:flex-end}
+.touch .big{width:76px;height:76px;border-radius:50%;font-size:15px}
+#pedalBtn{background:#2e7d32;color:#fff}
+#brakeBtn{background:#c62828;color:#fff;width:64px;height:64px}
+#steerBtns .btn{width:68px;height:68px;border-radius:50%;font-size:24px}
+body.touch .touch{display:flex}
+body.touch #hint{display:none}
+.overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:linear-gradient(rgba(10,30,50,.18),rgba(10,30,50,.45))}
+.card{background:rgba(255,252,244,.97);border:4px solid #17202a;border-radius:22px;box-shadow:9px 9px 0 rgba(0,0,0,.3);padding:24px;max-width:560px;width:100%;text-align:center;max-height:92dvh;overflow:auto}
+.card h1{margin:0;font-size:clamp(30px,7vw,52px);line-height:1.02;letter-spacing:-.02em}
+.card h1 .red{color:#c62828}.card h1 .blue{color:#1565c0}
+.card p{font-weight:650;line-height:1.5}
+.route{font-weight:900;background:#e8f3e8;border:2px dashed #2e7d32;border-radius:12px;padding:9px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:left;font-weight:750;font-size:14px;margin:14px 0}
+.controls div{background:#fff;border:2px solid #d7dee5;border-radius:10px;padding:7px 9px}
+#startBtn,#againBtn{background:#c62828;color:#fff;font-size:20px;padding:15px 26px;border-radius:999px}
+.hidden{display:none!important}
+#resultCard .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+#resultCard .stat{background:#fff;border:2px solid #d7dee5;border-radius:12px;padding:10px;font-weight:800}
+#resultCard .stat b{display:block;font-size:22px;color:#c62828}
+.rank{font-size:clamp(24px,6vw,38px);font-weight:1000;color:#1565c0;transform:rotate(-2deg)}
+#giwaPanel{position:fixed;z-index:21;top:calc(112px + env(safe-area-inset-top));right:10px;width:min(92vw,330px);background:#fffdf4;border:3px solid #17202a;border-radius:16px;box-shadow:6px 6px 0 rgba(0,0,0,.3);padding:14px;font-size:14px;line-height:1.45}
+#giwaPanel h3{margin:0 0 6px}
+#giwaPanel .btn{width:100%;margin-top:8px}
+.warn{background:#fff3c4;border:2px dashed #b8860b;border-radius:10px;padding:8px;font-weight:700}
+#fallback{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:#fff8e1;padding:20px;text-align:center;font-weight:800}
+@media(max-width:560px){.pill{font-size:12px;padding:5px 8px}.stamp{width:25px;height:25px;font-size:12px}#stampbar{top:calc(88px + env(safe-area-inset-top))}.controls{grid-template-columns:1fr}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="game"></div>
+<div id="flash"></div>
+<div class="hud" id="topbar">
+  <span class="pill">🚲 <b id="speed">0</b> km/h</span>
+  <span class="pill">⏱ <b id="time">0:00</b></span>
+  <span class="pill">📏 <b id="dist">0</b> m</span>
+  <span class="pill">🏯 <b id="stampCount">0/6</b> stamps</span>
+</div>
+<div class="hud" id="stampbar"></div>
+<div class="hud" id="popup"><div class="big" id="popupBig">STAMP!</div><div class="sub" id="popupSub"></div></div>
+<div class="hud" id="cornerBtns">
+  <button class="btn" id="giwaBtn" type="button">⛓ GIWA</button>
+  <button class="btn" id="camBtn" type="button">📷 Camera</button>
+  <button class="btn" id="bellBtn" type="button">🔔 Bell</button>
+  <button class="btn" id="muteBtn" type="button">🔊 Sound</button>
+</div>
+<div class="touch" id="steerBtns">
+  <button class="btn" id="leftBtn" type="button" aria-label="Steer left">◀</button>
+  <button class="btn" id="rightBtn" type="button" aria-label="Steer right">▶</button>
+</div>
+<div class="touch" id="pedalBtns">
+  <button class="btn big" id="pedalBtn" type="button">PEDAL</button>
+  <button class="btn big" id="brakeBtn" type="button">BRAKE</button>
+  <button class="btn" id="jumpBtn" type="button">⬆ JUMP</button>
+</div>
+<div class="hud" id="hint">W pedal · S brake · A/D steer · Space hop · B bell · C camera</div>
+
+<div class="overlay" id="titleScreen">
+  <div class="card">
+    <div style="font-size:44px">🚲🏯</div>
+    <h1>Bike Around<br><span class="red">Gwanghwamun</span><br><span class="blue">on GIWA</span></h1>
+    <p>Ride from Sejong-daero, past the statues, through the great gate, and around Gyeongbokgung — under real <b>giwa</b> roof tiles. Collect all 6 landmark stamps!</p>
+    <div class="route">Yi Sun-sin → King Sejong → Haetae → GWANGHWAMUN → Geunjeongjeon → Gyeonghoeru</div>
+    <div class="controls">
+      <div>🚲 <b>W / PEDAL</b> — pedal</div><div>🛑 <b>S / BRAKE</b> — brake</div>
+      <div>↩️ <b>A · D</b> — steer &amp; lean</div><div>⬆️ <b>Space</b> — hop curbs</div>
+      <div>🔔 <b>B</b> — bell (people hop aside)</div><div>📷 <b>C</b> — camera view</div>
+    </div>
+    <button class="btn" id="startBtn" type="button">▶ START RIDE</button>
+    <p style="font-size:13px;opacity:.75">Free ride anywhere. Optional: record your ride on GIWA Sepolia testnet.</p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="resultScreen">
+  <div class="card" id="resultCard">
+    <div style="font-size:44px">🏯🚲🎉</div>
+    <div class="rank" id="rank">SEOUL RIDER</div>
+    <p id="resultLine">All 6 stamps collected!</p>
+    <div class="stats">
+      <div class="stat">Time<b id="rTime">0:00</b></div>
+      <div class="stat">Distance<b id="rDist">0 m</b></div>
+      <div class="stat">Top speed<b id="rTop">0 km/h</b></div>
+      <div class="stat">Stamps<b id="rStamps">6/6</b></div>
+    </div>
+    <button class="btn" id="recordBtn" type="button">⛓ Record ride on GIWA</button>
+    <button class="btn" id="shareBtn" type="button">📋 Copy share text</button>
+    <button class="btn" id="againBtn" type="button">↻ RIDE AGAIN</button>
+    <button class="btn" id="freeBtn" type="button">🚲 Keep free riding</button>
+    <p id="shareMsg" style="font-weight:800"></p>
+  </div>
+</div>
+
+<div id="giwaPanel" class="hidden">
+  <h3>⛓ GIWA Sepolia</h3>
+  <div id="giwaStatus">Not connected — you can just ride.</div>
+  <div class="warn">Testnet only — not real money. Recording sends a 0 ETH transaction to yourself with your ride data. You sign in your own wallet. Never enter a seed phrase or private key anywhere.</div>
+  <button class="btn" id="connectBtn" type="button">Connect wallet &amp; switch to GIWA</button>
+  <button class="btn" id="faucetBtn" type="button">💧 Get test ETH (faucet)</button>
+  <button class="btn" id="closeGiwa" type="button">Close</button>
+</div>
+<div id="fallback"><div>🚲 This ride needs a modern browser with WebGL + internet (Three.js CDN).<br>Please try a recent Chrome / Safari / Edge.</div></div>
+
+<script type="module">
+import * as THREE from 'three';
+const $=s=>document.querySelector(s);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const rand=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch');
+let renderer;
+try{
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+}catch(e){$('#fallback').style.display='grid';throw e;}
+const isMobile=matchMedia('(pointer:coarse)').matches;
+renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.5:1.75));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.08;
+$('#game').appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x8ec9e8);
+scene.fog=new THREE.Fog(0xa8d4ec,120,340);
+const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.08,600);
+camera.rotation.order='YXZ';
+scene.add(new THREE.HemisphereLight(0xcfe8ff,0x7a9a6a,.95));
+const sun=new THREE.DirectionalLight(0xfff2d8,2.0);
+sun.position.set(60,90,40);scene.add(sun);
+const fill=new THREE.DirectionalLight(0xbfe0ff,.45);fill.position.set(-50,40,-60);scene.add(fill);
+
+/* ---------- procedural textures ---------- */
+function canvasTex(w,h,draw,rx=1,ry=1){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);
+  t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+const windowTex=canvasTex(128,256,(g,w,h)=>{
+  g.fillStyle='#5b7d94';g.fillRect(0,0,w,h);
+  for(let y=8;y<h-8;y+=18)for(let x=8;x<w-8;x+=18){
+    g.fillStyle=Math.random()<.25?'#ffe9a8':'#bfe3f5';g.fillRect(x,y,12,12);
+  }
+},2,4);
+const windowTex2=canvasTex(128,256,(g,w,h)=>{
+  g.fillStyle='#8a7f74';g.fillRect(0,0,w,h);
+  for(let y=8;y<h-8;y+=20)for(let x=8;x<w-8;x+=20){
+    g.fillStyle=Math.random()<.2?'#ffd98a':'#d8ecf7';g.fillRect(x,y,14,13);
+  }
+},2,3);
+const tileTex=canvasTex(128,128,(g,w,h)=>{
+  g.fillStyle='#3d444d';g.fillRect(0,0,w,h);
+  for(let x=0;x<w;x+=16){g.fillStyle='#565f6a';g.fillRect(x,0,7,h);g.fillStyle='#2c3138';g.fillRect(x+11,0,4,h);}
+  for(let y=0;y<h;y+=24){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(0,y,w,3);}
+},6,2);
+const dancheongTex=canvasTex(256,64,(g,w,h)=>{
+  g.fillStyle='#1d6b4f';g.fillRect(0,0,w,h);
+  const cols=['#c62828','#f9a825','#1565c0','#fff3e0'];
+  for(let x=0;x<w;x+=32){
+    cols.forEach((c,i)=>{g.fillStyle=c;g.beginPath();g.arc(x+16,h/2,13-i*3,0,7);g.fill();});
+    g.fillStyle='#f9a825';g.fillRect(x,0,3,h);g.fillRect(x+29,0,3,h);
+  }
+},4,1);
+const stoneTex=canvasTex(128,128,(g,w,h)=>{
+  g.fillStyle='#9a958c';g.fillRect(0,0,w,h);
+  g.strokeStyle='#6f6a61';g.lineWidth=3;
+  for(let y=0;y<=h;y+=32){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();}
+  for(let r=0;r<4;r++)for(let x=(r%2)*32;x<=w;x+=64){g.beginPath();g.moveTo(x,r*32);g.lineTo(x,r*32+32);g.stroke();}
+},4,2);
+const gravelTex=canvasTex(128,128,(g,w,h)=>{
+  g.fillStyle='#d8cfb8';g.fillRect(0,0,w,h);
+  for(let i=0;i<900;i++){g.fillStyle=pick(['#c9bd9f','#e7ddc6','#b8aa8a','#efe6d0']);g.fillRect(rand(0,w),rand(0,h),2,2);}
+},18,18);
+const grassTex=canvasTex(128,128,(g,w,h)=>{
+  g.fillStyle='#69a85c';g.fillRect(0,0,w,h);
+  for(let i=0;i<700;i++){g.fillStyle=pick(['#578f4b','#7fbc6e','#4c7f42']);g.fillRect(rand(0,w),rand(0,h),2,4);}
+},20,20);
+const flagTex=canvasTex(128,86,(g,w,h)=>{
+  g.fillStyle='#fff';g.fillRect(0,0,w,h);
+  g.beginPath();g.arc(w/2,h/2,17,Math.PI,0);g.fillStyle='#cd2e3a';g.fill();
+  g.beginPath();g.arc(w/2,h/2,17,0,Math.PI);g.fillStyle='#0047a0';g.fill();
+  g.beginPath();g.arc(w/2-8.5,h/2,8.5,0,7);g.fillStyle='#cd2e3a';g.fill();
+  g.beginPath();g.arc(w/2+8.5,h/2,8.5,0,7);g.fillStyle='#0047a0';g.fill();
+  g.fillStyle='#111';
+  [[18,14],[w-30,14],[18,h-24],[w-30,h-24]].forEach(([x,y])=>{
+    for(let i=0;i<3;i++)g.fillRect(x,y+i*5,12,3);
+  });
+});
+function signTex(text,bg='#17301f',fg='#f5d67b'){
+  return canvasTex(512,128,(g,w,h)=>{
+    g.fillStyle=bg;g.fillRect(0,0,w,h);
+    g.strokeStyle=fg;g.lineWidth=6;g.strokeRect(8,8,w-16,h-16);
+    g.fillStyle=fg;g.font='1000 54px Georgia,serif';g.textAlign='center';g.textBaseline='middle';
+    g.fillText(text,w/2,h/2+2);
+  });
+}
+function labelSprite(text,scale=1){
+  const c=document.createElement('canvas');c.width=512;c.height=96;
+  const g=c.getContext('2d');
+  g.fillStyle='rgba(255,252,244,.94)';g.strokeStyle='#17202a';g.lineWidth=6;
+  g.beginPath();g.roundRect(6,10,500,76,34);g.fill();g.stroke();
+  g.fillStyle='#17202a';g.font='900 40px system-ui';g.textAlign='center';g.textBaseline='middle';
+  g.fillText(text,256,50);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false}));
+  s.scale.set(11*scale,2.06*scale,1);return s;
+}
+
+/* ---------- helpers / materials / collision ---------- */
+const M={
+  white:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85}),
+  black:new THREE.MeshStandardMaterial({color:0x22262b,roughness:.8}),
+  red:new THREE.MeshStandardMaterial({color:0xa52a24,roughness:.75}),
+  darkRed:new THREE.MeshStandardMaterial({color:0x7d1f1a,roughness:.8}),
+  green:new THREE.MeshStandardMaterial({color:0x1d6b4f,roughness:.8}),
+  gold:new THREE.MeshStandardMaterial({color:0xd9a441,roughness:.35,metalness:.65}),
+  bronze:new THREE.MeshStandardMaterial({color:0x6d5a3a,roughness:.45,metalness:.55}),
+  stone:new THREE.MeshStandardMaterial({map:stoneTex,roughness:.95}),
+  tile:new THREE.MeshStandardMaterial({map:tileTex,roughness:.9}),
+  dancheong:new THREE.MeshStandardMaterial({map:dancheongTex,roughness:.8}),
+  wood:new THREE.MeshStandardMaterial({color:0x8a5a33,roughness:.85}),
+  trunk:new THREE.MeshStandardMaterial({color:0x5d4030,roughness:.95}),
+  leaf:new THREE.MeshStandardMaterial({color:0x3f7d3a,roughness:.95}),
+  pine:new THREE.MeshStandardMaterial({color:0x2e5d3a,roughness:.95}),
+  cherry:new THREE.MeshStandardMaterial({color:0xf2a7c3,roughness:.95}),
+  road:new THREE.MeshStandardMaterial({color:0x3c4148,roughness:.95}),
+  plaza:new THREE.MeshStandardMaterial({color:0xb9b0a0,roughness:.95}),
+  gravel:new THREE.MeshStandardMaterial({map:gravelTex,roughness:1}),
+  grass:new THREE.MeshStandardMaterial({map:grassTex,roughness:1}),
+  water:new THREE.MeshStandardMaterial({color:0x3f8fae,roughness:.25,metalness:.1,transparent:true,opacity:.9}),
+  glass:new THREE.MeshStandardMaterial({map:windowTex,roughness:.35,metalness:.25}),
+  glass2:new THREE.MeshStandardMaterial({map:windowTex2,roughness:.6}),
+};
+const boxGeo=new THREE.BoxGeometry(1,1,1);
+const cylGeo=new THREE.CylinderGeometry(.5,.5,1,10);
+const sphGeo=new THREE.SphereGeometry(.5,12,10);
+const coneGeo=new THREE.ConeGeometry(.5,1,10);
+function box(parent,mat,x,y,z,sx,sy,sz,ry=0){
+  const m=new THREE.Mesh(boxGeo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.y=ry;parent.add(m);return m;
+}
+function cyl(parent,mat,x,y,z,r,h,seg=10){
+  const m=new THREE.Mesh(cylGeo,mat);m.position.set(x,y,z);m.scale.set(r*2,h,r*2);parent.add(m);return m;
+}
+function sph(parent,mat,x,y,z,s,sy=s){
+  const m=new THREE.Mesh(sphGeo,mat);m.position.set(x,y,z);m.scale.set(s,sy,s);parent.add(m);return m;
+}
+function cone(parent,mat,x,y,z,r,h){
+  const m=new THREE.Mesh(coneGeo,mat);m.position.set(x,y,z);m.scale.set(r*2,h,r*2);parent.add(m);return m;
+}
+const _up=new THREE.Vector3(0,1,0),_dir=new THREE.Vector3(),_mid=new THREE.Vector3();
+function tube(parent,mat,a,b,r){
+  _dir.subVectors(b,a);const len=_dir.length();
+  const m=new THREE.Mesh(cylGeo,mat);
+  m.position.copy(_mid.addVectors(a,b).multiplyScalar(.5));
+  m.scale.set(r*2,len,r*2);
+  m.quaternion.setFromUnitVectors(_up,_dir.normalize());
+  parent.add(m);return m;
+}
+const colliders=[];
+function collide(cx,cz,w,d){colliders.push({minX:cx-w/2,maxX:cx+w/2,minZ:cz-d/2,maxZ:cz+d/2});}
+function resolveCollisions(p,r=.75){
+  p.x=clamp(p.x,-78,78);p.z=clamp(p.z,-178,148);
+  for(const c of colliders){
+    const nx=clamp(p.x,c.minX,c.maxX),nz=clamp(p.z,c.minZ,c.maxZ);
+    const dx=p.x-nx,dz=p.z-nz,d2=dx*dx+dz*dz;
+    if(d2>r*r)continue;
+    if(d2>1e-6){const d=Math.sqrt(d2);p.x=nx+dx/d*r;p.z=nz+dz/d*r;}
+    else{
+      const left=p.x-c.minX,right=c.maxX-p.x,top=p.z-c.minZ,bot=c.maxZ-p.z;
+      const m=Math.min(left,right,top,bot);
+      if(m===left)p.x=c.minX-r;else if(m===right)p.x=c.maxX+r;
+      else if(m===top)p.z=c.minZ-r;else p.z=c.maxZ+r;
+    }
+  }
+}
+function blobShadow(parent,x,z,r=.8,op=.28){
+  const m=new THREE.Mesh(new THREE.CircleGeometry(r,18),
+    new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:op,depthWrite:false}));
+  m.rotation.x=-Math.PI/2;m.position.set(x,.03,z);parent.add(m);return m;
+}
+
+/* ---------- sky, mountains, clouds ---------- */
+{
+  const sunBall=sph(scene,new THREE.MeshBasicMaterial({color:0xfff3b0}),150,120,-260,26);
+  sunBall.material.fog=false;
+  const ridge=(z,h,col,seed)=>{
+    const geo=new THREE.PlaneGeometry(520,h,48,1);
+    const pos=geo.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i);
+      if(pos.getY(i)>0)pos.setY(i,h/2*(0.55+0.45*Math.abs(Math.sin(x*.021+seed))*Math.abs(Math.cos(x*.013+seed*2))));
+    }
+    geo.computeVertexNormals();
+    const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,roughness:1,flatShading:true}));
+    m.position.set(0,h*.28,z);scene.add(m);
+  };
+  ridge(-300,95,0x5d7f68,1.7);       // Bukaksan behind palace
+  ridge(-255,62,0x6f9471,4.2);
+  const inw=cone(scene,new THREE.MeshStandardMaterial({color:0x5f8264,roughness:1,flatShading:true}),-190,34,-210,95,72);
+  inw.scale.z=55;
+  const cloudMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,transparent:true,opacity:.92});
+  window.__clouds=[];
+  for(let i=0;i<16;i++){
+    const g=new THREE.Group();
+    for(let j=0;j<4;j++)sph(g,cloudMat,j*4-6,rand(-.6,.8),rand(-1.5,1.5),rand(5,9),rand(2.6,4));
+    g.position.set(rand(-190,190),rand(58,92),rand(-260,90));
+    scene.add(g);__clouds.push(g);
+  }
+}
+
+/* ---------- ground: boulevard, plaza, palace ---------- */
+{
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(420,520),M.grass);
+  ground.rotation.x=-Math.PI/2;ground.position.set(0,-.05,-20);scene.add(ground);
+  // Sejong-daero road (south)
+  box(scene,M.road,0,.01,62,38,.06,176);
+  box(scene,M.plaza,0,.03,58,15,.07,150); // central plaza strip
+  // lane markings
+  const lineMat=new THREE.MeshBasicMaterial({color:0xffffff});
+  const dashMat=new THREE.MeshBasicMaterial({color:0xffd54f});
+  for(const x of[-16,-11.5,11.5,16])box(scene,lineMat,x,.06,62,.22,.02,172);
+  for(let z=-18;z<142;z+=6)for(const x of[-13.7,13.7])box(scene,dashMat,x,.06,z,.24,.02,3);
+  // crosswalks
+  for(const cz of[96,42,-8]){
+    for(let x=-17;x<=17;x+=2.4)box(scene,lineMat,x,.065,cz,1.3,.02,3.4);
+  }
+  // palace courtyard gravel + paths
+  box(scene,M.gravel,0,.02,-112,132,.06,128);
+  box(scene,M.plaza,0,.05,-92,13,.05,86);
+  box(scene,M.plaza,0,.05,-128,86,.05,11);
+  box(scene,M.grass,-48,.04,-92,34,.06,58);
+  box(scene,M.grass,48,.04,-92,34,.06,58);
+  // pond (Gyeonghoeru, west)
+  const pond=new THREE.Mesh(new THREE.CircleGeometry(19,36),M.water);
+  pond.rotation.x=-Math.PI/2;pond.position.set(-44,.07,-142);scene.add(pond);
+  const rim=new THREE.Mesh(new THREE.RingGeometry(18.6,20,36),M.stone);
+  rim.rotation.x=-Math.PI/2;rim.position.set(-44,.08,-142);scene.add(rim);
+}
+
+/* ---------- buildings, lamps, flags, trees ---------- */
+const flagMeshes=[];
+function building(x,z,w,d,h,mat){
+  const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+  box(g,mat,0,h/2,0,w,h,d);
+  box(g,M.black,0,h+.4,0,w+.6,.8,d+.6);
+  collide(x,z,w+1,d+1);return g;
+}
+for(let i=0;i<9;i++){
+  const z=128-i*24;
+  building(-42-rand(0,6),z,20,18,rand(26,58),i%2?M.glass:M.glass2);
+  building(42+rand(0,6),z-10,20,18,rand(24,54),i%2?M.glass2:M.glass);
+}
+building(-40,-28,22,18,34,M.glass);building(40,-28,22,18,30,M.glass2);
+function lamp(x,z){
+  cyl(scene,M.black,x,3.4,z,.09,6.8);
+  sph(scene,new THREE.MeshStandardMaterial({color:0xfff6c9,emissive:0xffdf8a,emissiveIntensity:.7}),x,7,z,.55);
+  collide(x,z,.5,.5);
+}
+for(let z=132;z>=-16;z-=18){lamp(-19.5,z);lamp(19.5,z);}
+for(let z=-58;z>=-160;z-=20){lamp(-9,z);lamp(9,z);}
+function flagPole(x,z){
+  cyl(scene,M.white,x,5,z,.07,10);
+  const f=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.75,8,1),
+    new THREE.MeshStandardMaterial({map:flagTex,side:THREE.DoubleSide,roughness:.9}));
+  f.position.set(x+1.34,9.1,z);scene.add(f);flagMeshes.push(f);
+  collide(x,z,.5,.5);
+}
+for(let z=120;z>=0;z-=24){flagPole(-21,z);flagPole(21,z);}
+function tree(x,z,pine=false,cherry=false,s=1){
+  const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(s);scene.add(g);
+  cyl(g,M.trunk,0,1.4,0,.22,2.8);
+  if(pine){
+    for(let i=0;i<3;i++)cone(g,M.pine,rand(-.4,.4),3.4+i*1.25,rand(-.4,.4),2.3-i*.5,2.2);
+  }else{
+    const mat=cherry?M.cherry:M.leaf;
+    sph(g,mat,0,4.1,0,3.6,3.1);sph(g,mat,-1.2,3.3,.4,2.4,2);sph(g,mat,1.2,3.4,-.3,2.5,2.1);
+  }
+  blobShadow(scene,x,z,1.7*s,.2);collide(x,z,.9,.9);return g;
+}
+for(let z=136;z>=-14;z-=11){
+  tree(-24.5,z,false,z%33===0,rand(.9,1.15));tree(24.5,z-5,false,z%44===0,rand(.9,1.15));
+  if(z%22===0){tree(-9.5,z-4,true,false,.8);tree(9.5,z-4,true,false,.8);}
+}
+for(let i=0;i<26;i++){
+  const x=pick([-1,1])*rand(18,60),z=rand(-165,-58);
+  if(Math.abs(x)<15&&z>-140)continue;
+  tree(x,z,Math.random()<.65,Math.random()<.15,rand(.95,1.4));
+}
+tree(-30,-128,true,false,1.5);tree(-58,-156,true,false,1.4);tree(30,-150,true,false,1.45);
+
+/* ---------- giwa roofs & palace architecture ---------- */
+function giwaRoof(parent,x,y,z,w,d,h=2.6){
+  const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);
+  // two sloped tile slabs meeting at ridge, overhanging eaves
+  const slope=Math.atan2(h,d/2),len=Math.hypot(h,d/2)+.8;
+  for(const s of[-1,1]){
+    const slab=box(g,M.tile,0,h/2,s*d/4,w+1.6,.32,len);
+    slab.rotation.x=s*slope;
+    // upturned eave corners
+    for(const cx of[-1,1]){
+      const tip=box(g,M.tile,cx*(w/2+.55),.42,s*(d/2+.35),1.7,.26,1.5);
+      tip.rotation.z=-cx*.5;tip.rotation.x=s*.42;
+    }
+  }
+  // hip ends
+  for(const s of[-1,1]){
+    const hip=cone(g,M.tile,s*(w/2-.4),h*.42,0,d*.42,h*1.05);
+    hip.scale.x=1.4;hip.rotation.z=s*.18;
+  }
+  const ridge=cyl(g,M.tile,0,h+.18,0,.34,w*.82);
+  ridge.rotation.z=Math.PI/2;
+  for(const s of[-1,1])sph(g,M.gold,s*w*.42,h+.42,0,.62);
+  // dancheong beam band under eaves
+  box(g,M.dancheong,0,-.32,0,w+.7,.62,d+.7);
+  return g;
+}
+function pavilion(x,z,w,d,wallH,tiers=2,label=null){
+  const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+  box(g,M.stone,0,.55,0,w+3,1.1,d+3);                    // stone terrace
+  box(g,M.white,0,1.1+wallH/2,0,w,wallH,d);              // walls
+  const cols=Math.max(3,Math.round(w/3.4));
+  for(let i=0;i<cols;i++){
+    const cx=-w/2+ (i/(cols-1))*w;
+    cyl(g,M.red,cx,1.1+wallH/2,d/2+.15,.3,wallH);
+    cyl(g,M.red,cx,1.1+wallH/2,-d/2-.15,.3,wallH);
+  }
+  // lattice windows (dark insets)
+  for(let i=0;i<cols-1;i++){
+    const cx=-w/2+((i+.5)/(cols-1))*w;
+    box(g,M.black,cx,1.1+wallH*.55,d/2+.06,w/cols*.62,wallH*.62,.12);
+  }
+  let y=1.1+wallH;
+  giwaRoof(g,0,y+.3,0,w+2.4,d+2.4,Math.min(3.4,d*.34));
+  if(tiers>1){
+    box(g,M.white,0,y+2.15,0,w*.62,1.7,d*.62);
+    giwaRoof(g,0,y+3.15,0,w*.78,d*.8,Math.min(3,d*.3));
+    y+=3.15;
+  }
+  if(label){const s=labelSprite(label,.9);s.position.set(x,wallH+9.5,z);scene.add(s);}
+  collide(x,z,w+3.4,d+3.4);
+  return g;
+}
+/* Gwanghwamun Gate at z=-40, arches passable */
+{
+  const g=new THREE.Group();g.position.set(0,0,-40);scene.add(g);
+  const H=7.5,D=9;
+  // stone base segments leaving 3 arches: center |x|<3.4, sides 7.6<|x|<10.4
+  const seg=(cx,w)=>{box(g,M.stone,cx,H/2,0,w,H,D);collide(cx,-40,w,D);};
+  seg(-16.2,11.6);seg(-5.5,4.2);seg(5.5,4.2);seg(16.2,11.6);
+  box(g,M.stone,0,H+1.15,0,44,2.3,D);                    // lintel over arches
+  // arch trims
+  for(const ax of[-9,0,9]){
+    const arch=new THREE.Mesh(new THREE.TorusGeometry(ax===0?3.4:1.5,.42,8,20,Math.PI),M.stone);
+    arch.position.set(ax,ax===0?4.1:3.4,D/2+.1);g.add(arch);
+    const arch2=arch.clone();arch2.position.z=-D/2-.1;arch2.rotation.y=Math.PI;g.add(arch2);
+  }
+  box(g,M.white,0,H+4.6,0,30,4.6,7.6);
+  for(let i=0;i<9;i++)cyl(g,M.red,-13.2+i*3.3,H+4.6,3.95,.34,4.6);
+  for(let i=0;i<8;i++)box(g,M.black,-11.55+i*3.3,H+4.75,3.86,2.1,3.1,.12);
+  giwaRoof(g,0,H+7.15,0,34,11,3.6);
+  box(g,M.white,0,H+9.5,0,20,1.9,5.6);
+  giwaRoof(g,0,H+10.65,0,24,8.4,3.1);
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(11,2.75),
+    new THREE.MeshStandardMaterial({map:signTex('GWANGHWAMUN')}));
+  sign.position.set(0,H+4.7,4.62);g.add(sign);
+  const s=labelSprite('🏯 GWANGHWAMUN',1.15);s.position.set(0,24.5,-40);scene.add(s);
+  // flanking palace walls with tile caps
+  for(const sd of[-1,1]){
+    box(scene,M.stone,sd*47,2.6,-40,52,5.2,2.4);
+    box(scene,M.tile,sd*47,5.65,-40,52,.9,3.4);
+    collide(sd*47,-40,52,2.8);
+  }
+}
+/* palace side/back walls + corner towers */
+{
+  for(const sd of[-1,1]){
+    box(scene,M.stone,sd*66,2.6,-112,2.4,5.2,146);
+    box(scene,M.tile,sd*66,5.65,-112,3.4,.9,146);
+    collide(sd*66,-112,2.8,146);
+  }
+  box(scene,M.stone,0,2.6,-174,134,5.2,2.4);
+  box(scene,M.tile,0,5.65,-174,134,.9,3.4);
+  collide(0,-174,134,2.8);
+  for(const [x,z] of[[-66,-40],[66,-40],[-66,-174],[66,-174]]){
+    box(scene,M.stone,x,4,z,7,8,7);
+    giwaRoof(scene,x,8.4,z,8.6,8.6,2.8);
+    collide(x,z,7.4,7.4);
+  }
+}
+/* Geunjeongjeon + Gyeonghoeru + smaller halls */
+pavilion(0,-122,30,17,6.4,2,'👑 GEUNJEONGJEON');
+pavilion(38,-96,17,12,4.6,1,null);
+pavilion(-38,-84,15,11,4.4,1,null);
+pavilion(42,-146,18,12,4.8,2,null);
+{
+  // Gyeonghoeru pavilion on pond island
+  const g=new THREE.Group();g.position.set(-44,0,-142);scene.add(g);
+  cyl(g,M.stone,0,.7,0,8.5,1.4,24);
+  for(let i=0;i<10;i++){
+    const a=i/10*Math.PI*2;
+    cyl(g,M.red,Math.cos(a)*6.4,3.4,Math.sin(a)*6.4,.34,5.4);
+  }
+  box(g,M.wood,0,6.25,0,15,.5,15);
+  giwaRoof(g,0,6.8,0,17,17,3.4);
+  box(g,M.white,0,9.2,0,9,1.5,9);
+  giwaRoof(g,0,10.1,0,11.5,11.5,2.7);
+  const s=labelSprite('🌊 GYEONGHOERU',.95);s.position.set(-44,16.5,-142);scene.add(s);
+  collide(-44,-142,15,15);
+  // little bridge to island (visual, rideable gap in colliders is the island box edge)
+  box(scene,M.wood,-44,.55,-126,3.4,.35,17);
+}
+/* statues + haetae */
+function statueFigure(mat,scale=1,seated=false){
+  const g=new THREE.Group();g.scale.setScalar(scale);
+  if(seated){
+    box(g,mat,0,1.1,0,2.6,2.2,2.4);
+    cyl(g,mat,0,3.1,0,.95,2.2);
+  }else{
+    cyl(g,mat,-.42,1.5,0,.34,3);cyl(g,mat,.42,1.5,0,.34,3);
+    cyl(g,mat,0,4.1,0,.85,2.6);
+    box(g,mat,0,3.1,0,1.9,.5,1.1);
+  }
+  sph(g,mat,0,seated?5.15:6.05,0,1.15,1.3);
+  cone(g,mat,0,(seated?6.1:7),0,.95,1.1);
+  const armL=cyl(g,mat,-1.25,seated?3.2:4.4,.25,.3,2.5);armL.rotation.z=.5;armL.rotation.x=-.5;
+  const armR=cyl(g,mat,1.25,seated?3.2:4.4,.25,.3,2.5);armR.rotation.z=-.5;armR.rotation.x=-.5;
+  return g;
+}
+{
+  // Admiral Yi Sun-sin (south plaza)
+  box(scene,M.stone,0,2.2,72,7,4.4,7);collide(0,72,7.6,7.6);
+  const yi=statueFigure(M.bronze,1.55);yi.position.set(0,4.4,72);scene.add(yi);
+  const sword=box(scene,M.gold,2.5,10.6,72.7,.22,4.6,.22);sword.rotation.z=.35;
+  const s1=labelSprite('⚔️ ADMIRAL YI SUN-SIN');s1.position.set(0,18.5,72);scene.add(s1);
+  // King Sejong (north plaza, seated)
+  box(scene,M.stone,0,1.7,18,9,3.4,9);collide(0,18,9.6,9.6);
+  const sej=statueFigure(M.bronze,1.7,true);sej.position.set(0,3.4,18);scene.add(sej);
+  box(scene,M.gold,0,8.6,20.4,2.6,.35,1.9);
+  const s2=labelSprite('👑 KING SEJONG');s2.position.set(0,17,18);scene.add(s2);
+  // Haetae statue near gate (west)
+  box(scene,M.stone,-17,1,-24,4.6,2,4.6);collide(-17,-24,5.2,5.2);
+  const hae=new THREE.Group();hae.position.set(-17,2,-24);scene.add(hae);
+  const hm=new THREE.MeshStandardMaterial({color:0x8d99a6,roughness:.7});
+  sph(hae,hm,0,1.7,0,3.4,2.7);sph(hae,hm,0,3.5,1.15,2.1,2);
+  cone(hae,hm,0,5.1,1,.5,1.5);
+  for(const sx of[-1,1]){sph(hae,M.black,sx*.55,3.85,2.05,.34);cone(hae,hm,sx*1,4.7,.9,.34,1);}
+  for(const [lx,lz] of[[-1.1,1],[1.1,1],[-1.1,-1.1],[1.1,-1.1]])cyl(hae,hm,lx,.65,lz,.42,1.3);
+  const tail=cyl(hae,hm,0,2.7,-1.9,.3,2.2);tail.rotation.x=.8;
+  const s3=labelSprite('🦁 HAETAE',.85);s3.position.set(-17,10.5,-24);scene.add(s3);
+}
+/* royal guards at gate + courtyard */
+const guards=[];
+function guard(x,z,ry){
+  const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;scene.add(g);
+  const uniform=new THREE.MeshStandardMaterial({color:pick([0xc62828,0x1565c0,0xf9a825]),roughness:.85});
+  cyl(g,uniform,-.28,.75,0,.2,1.5);cyl(g,uniform,.28,.75,0,.2,1.5);
+  cyl(g,uniform,0,2,0,.52,1.35);
+  box(g,M.white,0,2.05,.42,.7,.16,.14);
+  sph(g,new THREE.MeshStandardMaterial({color:0xf0c8a0,roughness:.8}),0,3.05,0,.78,.88);
+  cyl(g,M.black,0,3.62,0,.52,.42);
+  const spear=cyl(g,M.wood,.72,2.3,.2,.06,4.6);
+  cone(g,M.gold,.72,4.85,.2,.16,.55);
+  const flag=box(g,pick([M.red,M.green,new THREE.MeshStandardMaterial({color:0x1565c0})]),.72,4.1,-.45,.06,1,.9);
+  blobShadow(scene,x,z,.75,.25);collide(x,z,.8,.8);
+  guards.push({g,flag,phase:rand(0,6)});
+}
+for(let i=0;i<4;i++){guard(-6.5-i*2.6,-31.5,Math.PI);guard(6.5+i*2.6,-31.5,Math.PI);}
+for(let i=0;i<3;i++){guard(-8,-104-i*5,Math.PI/2);guard(8,-104-i*5,-Math.PI/2);}
+
+/* ---------- traffic: buses & cars ---------- */
+const vehicles=[];
+function vehicle(x,z,dir,bus=false){
+  const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+  const col=new THREE.MeshStandardMaterial({color:pick(bus?[0x2e7d32,0x1565c0,0xf9a825]:[0xe8e8e8,0x37474f,0xb71c1c,0x90a4ae,0x1a237e]),roughness:.4,metalness:.3});
+  const L=bus?11:4.6,W=bus?2.9:2.1,H=bus?3.1:1.35;
+  box(g,col,0,H/2+.45,0,W,H,L);
+  box(g,M.black,0,H*.78+.45,0,W+.06,H*.34,L*.82);
+  if(bus)box(g,M.white,0,1.15,0,W+.06,.55,L*.96);
+  const wheelG=new THREE.CylinderGeometry(.48,.48,.34,14);
+  for(const [wx,wz] of[[-W/2,L*.34],[W/2,L*.34],[-W/2,-L*.34],[W/2,-L*.34]]){
+    const w=new THREE.Mesh(wheelG,M.black);w.rotation.z=Math.PI/2;w.position.set(wx,.48,wz);g.add(w);
+  }
+  sph(g,new THREE.MeshStandardMaterial({color:0xfff6c9,emissive:0xffdf8a,emissiveIntensity:1}),-W*.32,.95,dir*L/2,.34);
+  sph(g,new THREE.MeshStandardMaterial({color:0xfff6c9,emissive:0xffdf8a,emissiveIntensity:1}),W*.32,.95,dir*L/2,.34);
+  blobShadow(g,0,0,1,.18).scale.set(W*.75,L*.55,1);
+  vehicles.push({g,x,dir,speed:rand(4.5,7.5)*(bus?.75:1),L,W});
+}
+vehicle(-13.7,110,-1,true);vehicle(-13.7,20,-1,false);vehicle(-13.7,-6,-1,false);
+vehicle(13.7,86,1,true);vehicle(13.7,8,1,false);vehicle(13.7,128,1,false);
+/* traffic lights */
+const lightMats=[];
+for(const [x,z] of[[-19,96],[19,96],[-19,42],[19,42],[-19,-8],[19,-8]]){
+  cyl(scene,M.black,x,3,z,.09,6);
+  box(scene,M.black,x,6.3,z,.55,1.5,.4);
+  const cols=[0xff3b30,0xffcc00,0x2ecc71];
+  const mats=cols.map((c,i)=>{
+    const m=new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.08});
+    sph(scene,m,x,6.78-i*.48,z+(x<0?.24:-.24),.3);return m;
+  });
+  lightMats.push(mats);collide(x,z,.5,.5);
+}
+
+/* ---------- pedestrians & pigeons ---------- */
+const people=[];
+const skinMats=[0xf0c8a0,0xe2b58c,0xc98d64].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.85}));
+function person(x,z,area){
+  const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+  const shirt=new THREE.MeshStandardMaterial({color:pick([0xe57373,0x64b5f6,0x81c784,0xffd54f,0xba68c8,0xfff176,0x4db6ac,0xf06292]),roughness:.9});
+  const pants=new THREE.MeshStandardMaterial({color:pick([0x37474f,0x5d4037,0x283593,0x616161]),roughness:.9});
+  const legL=cyl(g,pants,-.2,.55,0,.17,1.1),legR=cyl(g,pants,.2,.55,0,.17,1.1);
+  legL.geometry=cylGeo;legR.geometry=cylGeo;
+  cyl(g,shirt,0,1.55,0,.46,1.05);
+  const armL=cyl(g,shirt,-.62,1.55,0,.15,1),armR=cyl(g,shirt,.62,1.55,0,.15,1);
+  sph(g,pick(skinMats),0,2.42,0,.72,.8);
+  const hair=sph(g,pick([M.black,M.wood,M.gold]),0,2.72,-.05,.76,.5);
+  if(Math.random()<.4)cone(g,pick([M.red,M.white,M.green]),0,2.95,0,.55,.5);
+  blobShadow(g,0,0,.62,.22);
+  const p={g,legL,legR,armL,armR,area,tx:x,tz:z,speed:rand(.9,1.6),phase:rand(0,6),hop:0,hopVx:0,hopVz:0,wait:rand(0,2)};
+  people.push(p);return p;
+}
+for(let i=0;i<16;i++)person(rand(-7,7),rand(-24,132),'plaza');
+for(let i=0;i<12;i++)person(rand(-26,26),rand(-158,-52),'palace');
+for(let i=0;i<6;i++)person(rand(-22,22),rand(-58,-46),'palace');
+const pigeons=[];
+for(let i=0;i<22;i++){
+  const g=new THREE.Group();
+  const x=rand(-7,7),z=rand(28,88);g.position.set(x,.32,z);scene.add(g);
+  const grey=new THREE.MeshStandardMaterial({color:pick([0x90a4ae,0x78909c,0xb0bec5]),roughness:.9});
+  sph(g,grey,0,0,0,.52,.42);
+  sph(g,grey,0,.22,.3,.3,.32);
+  cone(g,new THREE.MeshStandardMaterial({color:0xf9a825}),0,.2,.52,.09,.24).rotation.x=Math.PI/2;
+  const wL=box(g,grey,-.34,.12,-.05,.55,.06,.5),wR=box(g,grey,.34,.12,-.05,.55,.06,.5);
+  pigeons.push({g,wL,wR,home:new THREE.Vector3(x,.32,z),state:'peck',t:rand(0,3),vel:new THREE.Vector3(),phase:rand(0,6)});
+}
+
+/* ---------- bike + rider + first-person handlebars ---------- */
+function buildBike(){
+  const g=new THREE.Group();
+  const frame=new THREE.MeshStandardMaterial({color:0xc62828,roughness:.35,metalness:.45});
+  const tire=M.black;
+  const wheel=(z)=>{
+    const w=new THREE.Group();w.position.set(0,.52,z);
+    const t=new THREE.Mesh(new THREE.TorusGeometry(.52,.055,10,28),tire);w.add(t);
+    for(let i=0;i<3;i++){const s=box(w,M.white,0,0,0,.035,1,.035);s.rotation.z=i*Math.PI/3;}
+    cyl(w,M.gold,0,0,0,.09,.16).rotation.x=Math.PI/2;
+    g.add(w);return w;
+  };
+  const wF=wheel(.78),wB=wheel(-.78);
+  const A=new THREE.Vector3(0,.52,-.78),B=new THREE.Vector3(0,.62,.05),
+        C=new THREE.Vector3(0,1.18,-.28),D=new THREE.Vector3(0,1.22,.62),E=new THREE.Vector3(0,.52,.78);
+  tube(g,frame,A,B,.045);tube(g,frame,B,C,.045);tube(g,frame,C,D,.045);
+  tube(g,frame,D,B,.045);tube(g,frame,D,E,.04);tube(g,frame,C,A,.04);
+  box(g,M.black,0,1.28,-.3,.42,.1,.5);                       // saddle
+  const bar=cyl(g,M.black,0,1.32,.66,.035,1.05);bar.rotation.z=Math.PI/2;
+  const basket=box(g,new THREE.MeshStandardMaterial({color:0xb08954,roughness:.9}),0,1.05,.95,.62,.45,.42);
+  sph(g,M.cherry,-.15,1.34,.95,.3);sph(g,M.leaf,.16,1.36,.9,.32);
+  const pedalL=box(g,M.black,-.3,.62,.05,.34,.07,.22),pedalR=box(g,M.black,.3,.62,.05,.34,.07,.22);
+  return{g,wF,wB,pedalL,pedalR,bar};
+}
+const bike=buildBike();scene.add(bike.g);
+const rider=new THREE.Group();scene.add(rider);
+const riderParts={};
+{
+  const jacket=new THREE.MeshStandardMaterial({color:0x1565c0,roughness:.85});
+  const pants=new THREE.MeshStandardMaterial({color:0x263238,roughness:.9});
+  const torso=cyl(rider,jacket,0,1.85,-.12,.42,1.05);torso.rotation.x=.32;
+  sph(rider,pick(skinMats),0,2.62,.08,.66,.74);
+  const helmet=sph(rider,new THREE.MeshStandardMaterial({color:0xffd54f,roughness:.4}),0,2.82,.02,.72,.46);
+  box(rider,M.white,0,2.98,.02,.2,.1,.78);
+  riderParts.armL=tube(rider,jacket,new THREE.Vector3(-.42,2.18,.02),new THREE.Vector3(-.5,1.34,.66),.13);
+  riderParts.armR=tube(rider,jacket,new THREE.Vector3(.42,2.18,.02),new THREE.Vector3(.5,1.34,.66),.13);
+  sph(rider,pick(skinMats),-.5,1.32,.66,.2);sph(rider,pick(skinMats),.5,1.32,.66,.2);
+  riderParts.thighL=tube(rider,pants,new THREE.Vector3(-.24,1.42,-.28),new THREE.Vector3(-.3,.95,.18),.16);
+  riderParts.thighR=tube(rider,pants,new THREE.Vector3(.24,1.42,-.28),new THREE.Vector3(.3,.95,.18),.16);
+  riderParts.shinL=tube(rider,pants,new THREE.Vector3(-.3,.95,.18),new THREE.Vector3(-.3,.62,.05),.13);
+  riderParts.shinR=tube(rider,pants,new THREE.Vector3(.3,.95,.18),new THREE.Vector3(.3,.62,.05),.13);
+  blobShadow(rider,0,0,1.15,.3).scale.set(.8,1.6,1);
+}
+/* first-person cockpit attached to camera */
+const cockpit=new THREE.Group();camera.add(cockpit);scene.add(camera);
+let cockpitWheel,cockpitBar;
+{
+  const frame=new THREE.MeshStandardMaterial({color:0xc62828,roughness:.35,metalness:.45});
+  cockpitBar=new THREE.Group();cockpitBar.position.set(0,-.52,-.78);cockpit.add(cockpitBar);
+  const bar=cyl(cockpitBar,M.black,0,0,0,.028,1.05);bar.rotation.z=Math.PI/2;
+  for(const s of[-1,1]){
+    const grip=cyl(cockpitBar,M.black,s*.44,0,.02,.05,.24);grip.rotation.z=Math.PI/2;
+    sph(cockpitBar,pick(skinMats),s*.44,.015,.03,.17,.14);
+    const sleeve=cyl(cockpitBar,new THREE.MeshStandardMaterial({color:0x1565c0,roughness:.85}),s*.58,-.1,.22,.11,.5);
+    sleeve.rotation.x=1.05;sleeve.rotation.z=s*.5;
+    const lever=box(cockpitBar,M.gold,s*.3,-.07,-.06,.2,.025,.05);lever.rotation.y=s*.4;
+  }
+  sph(cockpitBar,M.gold,0,.03,-.03,.11); // bell
+  tube(cockpit,frame,new THREE.Vector3(0,-.52,-.78),new THREE.Vector3(0,-1.15,-1.05),.04);
+  cockpitWheel=new THREE.Group();cockpitWheel.position.set(0,-1.28,-1.12);cockpit.add(cockpitWheel);
+  const tire=new THREE.Mesh(new THREE.TorusGeometry(.52,.05,10,28),M.black);cockpitWheel.add(tire);
+  for(let i=0;i<3;i++){const s=box(cockpitWheel,M.white,0,0,0,.03,1,.03);s.rotation.z=i*Math.PI/3;}
+  const basket=box(cockpit,new THREE.MeshStandardMaterial({color:0xb08954,roughness:.9}),0,-.78,-1.02,.56,.4,.38);
+  sph(cockpit,M.cherry,-.13,-.52,-1.02,.26);sph(cockpit,M.leaf,.14,-.5,-.98,.28);
+}
+
+/* ---------- audio ---------- */
+let AC=null,master=null,windGain=null,muted=false,pluckTimer=0,birdTimer=3;
+function initAudio(){
+  if(AC)return;
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    master=AC.createGain();master.gain.value=.8;master.connect(AC.destination);
+    const len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;
+    const filt=AC.createBiquadFilter();filt.type='lowpass';filt.frequency.value=520;
+    windGain=AC.createGain();windGain.gain.value=0;
+    src.connect(filt).connect(windGain).connect(master);src.start();
+  }catch(e){}
+}
+function tone(f,dur=.25,type='sine',vol=.18,slideTo=null,delay=0){
+  if(!AC||muted)return;
+  const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();
+  o.type=type;o.frequency.setValueAtTime(f,t);
+  if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(master);o.start(t);o.stop(t+dur+.02);
+}
+function noiseHit(dur=.18,vol=.25,freq=900){
+  if(!AC||muted)return;
+  const len=AC.sampleRate*dur,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+  const s=AC.createBufferSource();s.buffer=buf;
+  const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;
+  const g=AC.createGain();g.gain.value=vol;
+  s.connect(f).connect(g).connect(master);s.start();
+}
+const sfx={
+  bell(){tone(2093,.5,'sine',.16);tone(2637,.42,'sine',.12,null,.09);},
+  drum(){tone(96,.4,'sine',.5,52);noiseHit(.16,.2,420);},
+  stamp(){sfx.drum();[523,659,784,1047].forEach((f,i)=>tone(f,.5,'triangle',.16,null,i*.09));},
+  click(){noiseHit(.05,.1,2400);},
+  hop(){tone(420,.22,'sine',.12,760);},
+  land(){noiseHit(.12,.18,500);},
+  thud(){tone(80,.25,'sine',.35,45);noiseHit(.14,.2,350);},
+  chirp(){const f=rand(2400,3400);tone(f,.12,'sine',.045,f*1.25);tone(f*1.1,.1,'sine',.035,f*.9,.14);},
+  pluck(){tone(pick([392,440,523,587,659,784]),.7,'triangle',.055);},
+};
+
+/* ---------- game state / input ---------- */
+const LANDMARKS=[
+  {id:'yi',icon:'⚔️',name:'Admiral Yi Sun-sin',x:0,z:72,r:13},
+  {id:'sejong',icon:'👑',name:'King Sejong',x:0,z:18,r:13},
+  {id:'haetae',icon:'🦁',name:'Haetae',x:-17,z:-24,r:11},
+  {id:'gate',icon:'🏯',name:'Gwanghwamun Gate',x:0,z:-40,r:11},
+  {id:'hall',icon:'👑',name:'Geunjeongjeon',x:0,z:-104,r:15},
+  {id:'pond',icon:'🌊',name:'Gyeonghoeru',x:-31,z:-142,r:13},
+];
+const G={
+  started:false,finished:false,freeRide:false,
+  pos:new THREE.Vector3(5,0,126),theta:0,speed:0,steer:0,lean:0,
+  vy:0,jumpY:0,grounded:true,pedalPhase:0,
+  time:0,dist:0,topSpeed:0,stamps:new Set(),camMode:0,
+  bellAt:-9,crashCool:0,quality:1,
+};
+const input={pedal:false,brake:false,left:false,right:false};
+const stampbar=$('#stampbar');
+LANDMARKS.forEach(l=>{
+  const d=document.createElement('div');d.className='stamp';d.id='stamp-'+l.id;d.textContent=l.icon;d.title=l.name;
+  stampbar.appendChild(d);
+});
+function fmtTime(s){return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');}
+function popup(big,sub){
+  $('#popupBig').textContent=big;$('#popupSub').textContent=sub;
+  const p=$('#popup');p.classList.add('show');
+  clearTimeout(popup._t);popup._t=setTimeout(()=>p.classList.remove('show'),2100);
+}
+function collectStamp(l){
+  if(G.stamps.has(l.id))return;
+  G.stamps.add(l.id);
+  document.getElementById('stamp-'+l.id).classList.add('got');
+  $('#stampCount').textContent=G.stamps.size+'/6';
+  const fl=$('#flash');fl.style.transition='none';fl.style.opacity=.75;
+  requestAnimationFrame(()=>{fl.style.transition='opacity .45s';fl.style.opacity=0;});
+  popup(l.icon+' STAMP!',l.name+'  ·  '+G.stamps.size+' / 6');
+  sfx.stamp();
+  if(navigator.vibrate)navigator.vibrate(60);
+  if(G.stamps.size===LANDMARKS.length&&!G.freeRide)setTimeout(finishRide,1400);
+}
+function finishRide(){
+  if(G.finished)return;G.finished=true;
+  const rank=G.time<150?'🏆 SEOUL LEGEND':G.time<240?'🚲 SEOUL RIDER':G.time<360?'🏯 PALACE CRUISER':'🌸 HAPPY WANDERER';
+  $('#rank').textContent=rank;
+  $('#rTime').textContent=fmtTime(G.time);
+  $('#rDist').textContent=Math.round(G.dist)+' m';
+  $('#rTop').textContent=Math.round(G.topSpeed*3.6)+' km/h';
+  $('#rStamps').textContent=G.stamps.size+'/6';
+  $('#resultScreen').classList.remove('hidden');
+  sfx.stamp();
+}
+function resetRide(){
+  G.pos.set(5,0,126);G.theta=0;G.speed=0;G.steer=0;G.vy=0;G.jumpY=0;
+  G.time=0;G.dist=0;G.topSpeed=0;G.stamps.clear();G.finished=false;G.freeRide=false;
+  document.querySelectorAll('.stamp').forEach(e=>e.classList.remove('got'));
+  $('#stampCount').textContent='0/6';
+  $('#resultScreen').classList.add('hidden');
+}
+function ringBell(){
+  initAudio();sfx.bell();G.bellAt=G.time;
+  for(const p of people){
+    const dx=p.g.position.x-G.pos.x,dz=p.g.position.z-G.pos.z,d=Math.hypot(dx,dz);
+    if(d<13&&d>.1){p.hop=1;p.hopVx=dx/d*3.2;p.hopVz=dz/d*3.2;}
+  }
+  scatterPigeons(16);
+}
+function scatterPigeons(radius=7){
+  for(const pg of pigeons){
+    if(pg.state==='peck'&&pg.g.position.distanceTo(G.pos)<radius){
+      pg.state='fly';pg.t=0;
+      pg.vel.set(rand(-3,3),rand(3.5,5.5),rand(-4,-1));
+    }
+  }
+}
+function hop(){
+  if(!G.started||!G.grounded)return;
+  G.vy=4.6;G.grounded=false;sfx.hop();
+}
+function toggleCam(){
+  G.camMode=(G.camMode+1)%2;
+  popup(G.camMode?'📷 CHASE CAM':'📷 RIDER VIEW',G.camMode?'Watch yourself ride!':'Handlebar view');
+  sfx.click();
+}
+addEventListener('keydown',e=>{
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
+  if(e.repeat)return;
+  if(e.code==='KeyW'||e.code==='ArrowUp')input.pedal=true;
+  if(e.code==='KeyS'||e.code==='ArrowDown')input.brake=true;
+  if(e.code==='KeyA'||e.code==='ArrowLeft')input.left=true;
+  if(e.code==='KeyD'||e.code==='ArrowRight')input.right=true;
+  if(e.code==='Space')hop();
+  if(e.code==='KeyB')ringBell();
+  if(e.code==='KeyC')toggleCam();
+});
+addEventListener('keyup',e=>{
+  if(e.code==='KeyW'||e.code==='ArrowUp')input.pedal=false;
+  if(e.code==='KeyS'||e.code==='ArrowDown')input.brake=false;
+  if(e.code==='KeyA'||e.code==='ArrowLeft')input.left=false;
+  if(e.code==='KeyD'||e.code==='ArrowRight')input.right=false;
+});
+function holdBtn(id,key){
+  const el=$(id);
+  const on=e=>{e.preventDefault();input[key]=true;initAudio();};
+  const off=e=>{e.preventDefault();input[key]=false;};
+  el.addEventListener('pointerdown',on);
+  el.addEventListener('pointerup',off);el.addEventListener('pointerleave',off);el.addEventListener('pointercancel',off);
+}
+holdBtn('#pedalBtn','pedal');holdBtn('#brakeBtn','brake');
+holdBtn('#leftBtn','left');holdBtn('#rightBtn','right');
+$('#jumpBtn').addEventListener('click',()=>{initAudio();hop();});
+$('#bellBtn').addEventListener('click',ringBell);
+$('#camBtn').addEventListener('click',toggleCam);
+$('#muteBtn').addEventListener('click',e=>{
+  muted=!muted;e.target.textContent=muted?'🔇 Muted':'🔊 Sound';
+  if(master)master.gain.value=muted?0:.8;
+});
+$('#startBtn').addEventListener('click',()=>{
+  initAudio();if(AC&&AC.state==='suspended')AC.resume();
+  G.started=true;$('#titleScreen').classList.add('hidden');
+  popup('🚲 GO!','Follow Sejong-daero to the gate!');
+  sfx.bell();
+});
+$('#againBtn').addEventListener('click',()=>{resetRide();G.started=true;popup('🚲 GO AGAIN!','Collect all 6 stamps');});
+$('#freeBtn').addEventListener('click',()=>{
+  G.freeRide=true;G.finished=false;$('#resultScreen').classList.add('hidden');
+  popup('🚲 FREE RIDE','Seoul is yours');
+});
+$('#shareBtn').addEventListener('click',async()=>{
+  const text=`🚲🏯 I biked around Gwanghwamun on GIWA! ${G.stamps.size}/6 stamps · ${fmtTime(G.time)} · ${Math.round(G.dist)}m · top ${Math.round(G.topSpeed*3.6)}km/h\nhttps://oneway8.github.io/museum-of-forbidden-urges/`;
+  try{await navigator.clipboard.writeText(text);$('#shareMsg').textContent='Copied! Paste it anywhere 📋';}
+  catch(e){$('#shareMsg').textContent=text;}
+});
+
+/* ---------- GIWA Sepolia ---------- */
+const GIWA={chainId:'0x164ce',chainName:'GIWA Sepolia',
+  nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},
+  rpcUrls:['https://sepolia-rpc.giwa.io'],blockExplorerUrls:['https://sepolia-explorer.giwa.io']};
+let wallet=null;
+const giwaStatus=t=>{$('#giwaStatus').innerHTML=t;};
+$('#giwaBtn').addEventListener('click',()=>$('#giwaPanel').classList.toggle('hidden'));
+$('#closeGiwa').addEventListener('click',()=>$('#giwaPanel').classList.add('hidden'));
+$('#faucetBtn').addEventListener('click',()=>window.open('https://faucet.giwa.io','_blank'));
+async function connectGiwa(){
+  if(!window.ethereum){giwaStatus('No wallet found. Install MetaMask (or another EVM wallet), then try again. You can still ride!');return null;}
+  try{
+    const accounts=await window.ethereum.request({method:'eth_requestAccounts'});
+    wallet=accounts[0];
+    try{
+      await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:GIWA.chainId}]});
+    }catch(e){
+      if(e.code===4902)await window.ethereum.request({method:'wallet_addEthereumChain',params:[GIWA]});
+      else throw e;
+    }
+    const bal=await window.ethereum.request({method:'eth_getBalance',params:[wallet,'latest']});
+    const eth=(Number(BigInt(bal))/1e18).toFixed(4);
+    giwaStatus(`Connected <b>${wallet.slice(0,6)}…${wallet.slice(-4)}</b><br>GIWA Sepolia balance: <b>${eth} test ETH</b>`);
+    return wallet;
+  }catch(e){
+    giwaStatus(e.code===4001?'Connection rejected in wallet. No problem — just ride!':'Connect failed: '+(e.message||e));
+    return null;
+  }
+}
+$('#connectBtn').addEventListener('click',connectGiwa);
+async function recordRide(){
+  $('#giwaPanel').classList.remove('hidden');
+  if(!wallet){const w=await connectGiwa();if(!w)return;}
+  const payload={game:'Bike Around Gwanghwamun',version:1,
+    stamps:[...G.stamps],stampCount:G.stamps.size,
+    timeSec:Math.round(G.time),distanceM:Math.round(G.dist),
+    topSpeedKmh:Math.round(G.topSpeed*3.6),chainId:91342,ts:Date.now()};
+  const hex='0x'+[...new TextEncoder().encode(JSON.stringify(payload))]
+    .map(b=>b.toString(16).padStart(2,'0')).join('');
+  try{
+    giwaStatus('Sign the 0 ETH record transaction in your wallet…');
+    const hash=await window.ethereum.request({method:'eth_sendTransaction',
+      params:[{from:wallet,to:wallet,value:'0x0',data:hex}]});
+    giwaStatus(`✅ Ride recorded on GIWA Sepolia!<br><a href="https://sepolia-explorer.giwa.io/tx/${hash}" target="_blank" rel="noopener">View transaction</a>`);
+    popup('⛓ RECORDED!','Your ride is on GIWA Sepolia');
+  }catch(e){
+    giwaStatus(e.code===4001?'Signature rejected. Nothing was sent.':'Record failed: '+(e.message||e));
+  }
+}
+$('#recordBtn').addEventListener('click',recordRide);
+if(window.ethereum){
+  window.ethereum.on?.('accountsChanged',a=>{wallet=a[0]||null;});
+}
+
+/* ---------- wind particles ---------- */
+const WIND_N=260,windPos=new Float32Array(WIND_N*3);
+for(let i=0;i<WIND_N;i++){windPos[i*3]=rand(-16,16);windPos[i*3+1]=rand(.2,5);windPos[i*3+2]=rand(-22,6);}
+const windGeo=new THREE.BufferGeometry();
+windGeo.setAttribute('position',new THREE.BufferAttribute(windPos,3));
+const wind=new THREE.Points(windGeo,new THREE.PointsMaterial({color:0xffffff,size:.07,transparent:true,opacity:.55}));
+scene.add(wind);
+
+/* ---------- main loop ---------- */
+const clock=new THREE.Clock();
+let hudT=0,fpsEMA=60,qualityT=0,lightT=0,pedalClickT=0;
+function forwardVec(){return new THREE.Vector3(Math.sin(G.theta),0,-Math.cos(G.theta));}
+function updateBike(dt){
+  if(!G.started)return;
+  G.time+=dt;
+  const steerTarget=(input.left?-1:0)+(input.right?1:0);
+  G.steer=lerp(G.steer,steerTarget,1-Math.exp(-dt*7));
+  const MAX=7.8; // 28 km/h
+  if(input.pedal)G.speed+= (G.speed<0?7:2.6*(1-G.speed/MAX))*dt;
+  else G.speed-=G.speed*.32*dt+ (Math.abs(G.speed)>.02?.12*dt*Math.sign(G.speed):0);
+  if(input.brake){
+    if(G.speed>.25)G.speed-=7.5*dt;
+    else G.speed=Math.max(-1.6,G.speed-2.2*dt);
+  }
+  G.speed=clamp(G.speed,-1.6,MAX);
+  if(Math.abs(G.speed)<.02&&!input.pedal&&!input.brake)G.speed=0;
+  const turnRate=G.steer*clamp(Math.abs(G.speed)/3.2,0,1.35)*1.15*Math.sign(G.speed||1);
+  G.theta+=turnRate*dt;
+  G.lean=lerp(G.lean,-G.steer*clamp(Math.abs(G.speed)/MAX,0,1)*.42,1-Math.exp(-dt*6));
+  const f=forwardVec();
+  const prev=G.pos.clone();
+  G.pos.addScaledVector(f,G.speed*dt);
+  resolveCollisions(G.pos,.75);
+  const moved=G.pos.distanceTo(prev);
+  G.dist+=moved;
+  if(moved<Math.abs(G.speed)*dt*.35&&Math.abs(G.speed)>2.5&&G.time>G.crashCool){
+    G.crashCool=G.time+.8;G.speed*=.25;sfx.thud();
+    if(navigator.vibrate)navigator.vibrate(50);
+    popup('💥 OUCH!','Watch the palace walls!');
+  }
+  G.topSpeed=Math.max(G.topSpeed,Math.abs(G.speed));
+  // jump / gravity
+  if(!G.grounded){
+    G.vy-=13.5*dt;G.jumpY+=G.vy*dt;
+    if(G.jumpY<=0){G.jumpY=0;G.vy=0;G.grounded=true;sfx.land();}
+  }
+  G.pedalPhase+=G.speed*dt*1.9;
+  pedalClickT-=dt;
+  if(input.pedal&&Math.abs(G.speed)>.5&&pedalClickT<=0){pedalClickT=.34;sfx.click();}
+  for(const l of LANDMARKS){
+    if(Math.hypot(G.pos.x-l.x,G.pos.z-l.z)<l.r)collectStamp(l);
+  }
+  // vehicle near-collision: slow + nudge
+  for(const v of vehicles){
+    const dz=Math.abs(v.g.position.z-G.pos.z),dx=G.pos.x-v.x;
+    if(dz<v.L/2+.8&&Math.abs(dx)<v.W/2+.8){
+      G.pos.x=v.x+Math.sign(dx||1)*(v.W/2+.85);
+      if(Math.abs(G.speed)>2&&G.time>G.crashCool){G.crashCool=G.time+1;G.speed*=.3;sfx.thud();popup('🚌 CAREFUL!','Traffic!');}
+    }
+  }
+  if(Math.abs(G.speed)>3.2)scatterPigeons(6.5);
+}
+function updateWorld(dt,t){
+  for(const c of __clouds){c.position.x+=dt*1.1;if(c.position.x>230)c.position.x=-230;}
+  flagMeshes.forEach((f,i)=>{f.rotation.y=Math.sin(t*2.2+i)*.28;f.scale.x=1+Math.sin(t*3.1+i*1.7)*.06;});
+  guards.forEach(gd=>{gd.flag.rotation.x=Math.sin(t*2.4+gd.phase)*.22;gd.g.position.y=Math.abs(Math.sin(t*1.6+gd.phase))*.03;});
+  lightT+=dt;
+  const phase=Math.floor(lightT/4)%3;
+  lightMats.forEach(mats=>mats.forEach((m,i)=>m.emissiveIntensity=i===phase?1.6:.08));
+  for(const v of vehicles){
+    v.g.position.z+=v.dir*v.speed*dt;
+    if(v.g.position.z>150)v.g.position.z=-24;
+    if(v.g.position.z<-28)v.g.position.z=146;
+  }
+  for(const p of people){
+    const pos=p.g.position;
+    const dx=G.pos.x-pos.x,dz=G.pos.z-pos.z,d=Math.hypot(dx,dz);
+    if(p.hop>0){
+      p.hop-=dt*1.6;
+      pos.x+=p.hopVx*dt;pos.z+=p.hopVz*dt;
+      pos.y=Math.max(0,Math.sin(Math.max(0,p.hop)*Math.PI)*.55);
+      p.armL.rotation.z=2.4;p.armR.rotation.z=-2.4;
+      if(p.hop<=0){pos.y=0;p.tx=pos.x;p.tz=pos.z;}
+      continue;
+    }
+    if(d<2.6&&Math.abs(G.speed)>1.6){p.hop=1;p.hopVx=-dx/(d||1)*3;p.hopVz=-dz/(d||1)*3;continue;}
+    p.wait-=dt;
+    const tx=p.tx-pos.x,tz=p.tz-pos.z,td=Math.hypot(tx,tz);
+    if(td<.6){
+      if(p.wait<=0){
+        p.wait=rand(1,4);
+        if(p.area==='plaza'){p.tx=rand(-7.5,7.5);p.tz=rand(-26,134);}
+        else{p.tx=rand(-30,30);p.tz=rand(-162,-48);}
+      }
+      p.legL.rotation.x*=.8;p.legR.rotation.x*=.8;
+    }else{
+      const vx=tx/td*p.speed,vz=tz/td*p.speed;
+      pos.x+=vx*dt;pos.z+=vz*dt;
+      p.g.rotation.y=Math.atan2(vx,vz);
+      const sw=Math.sin(t*7*p.speed+p.phase)*.55;
+      p.legL.rotation.x=sw;p.legR.rotation.x=-sw;
+      p.armL.rotation.x=-sw*.7;p.armR.rotation.x=sw*.7;
+      p.armL.rotation.z=.12;p.armR.rotation.z=-.12;
+      pos.y=Math.abs(Math.sin(t*7*p.speed+p.phase))*.05;
+    }
+  }
+  for(const pg of pigeons){
+    pg.t+=dt;
+    if(pg.state==='peck'){
+      pg.g.rotation.y+=Math.sin(t*1.3+pg.phase)*dt*.8;
+      pg.g.position.y=.32+Math.max(0,Math.sin(t*6+pg.phase))*.05;
+      pg.wL.rotation.z=.12;pg.wR.rotation.z=-.12;
+      if(pg.t>rand(3,6)){pg.t=0;pg.home.x=clamp(pg.home.x+rand(-6,6),-8,8);pg.home.z=clamp(pg.home.z+rand(-8,8),20,96);}
+      pg.g.position.x=lerp(pg.g.position.x,pg.home.x,dt*.7);
+      pg.g.position.z=lerp(pg.g.position.z,pg.home.z,dt*.7);
+    }else{
+      pg.vel.y-=dt*2.2;pg.vel.y=Math.max(pg.vel.y,-.6);
+      pg.g.position.addScaledVector(pg.vel,dt);
+      pg.g.rotation.y=Math.atan2(pg.vel.x,pg.vel.z);
+      const flap=Math.sin(t*26+pg.phase)*.95;
+      pg.wL.rotation.z=flap;pg.wR.rotation.z=-flap;
+      if(pg.t>2.6){
+        pg.state='peck';pg.t=0;
+        pg.home.set(clamp(G.pos.x+rand(-14,14),-8,8),.32,clamp(G.pos.z+rand(10,30),20,96));
+        pg.g.position.y=.32;
+      }
+    }
+  }
+  // audio ambience
+  if(AC&&!muted){
+    if(windGain)windGain.gain.value=clamp(Math.abs(G.speed)/7.8,0,1)*.16;
+    pluckTimer-=dt;
+    if(G.started&&pluckTimer<=0){pluckTimer=rand(1.6,3.4);sfx.pluck();}
+    birdTimer-=dt;
+    if(birdTimer<=0){birdTimer=rand(3,8);sfx.chirp();}
+  }
+}
+function updateCamera(dt){
+  const f=forwardVec();
+  const bob=G.grounded?Math.sin(G.pedalPhase*2)*.028*clamp(Math.abs(G.speed)/5,0,1):0;
+  bike.g.position.copy(G.pos);bike.g.position.y=G.jumpY;
+  bike.g.rotation.y=Math.PI-G.theta;bike.g.rotation.z=G.lean*.8;
+  rider.position.copy(G.pos);rider.position.y=G.jumpY;
+  rider.rotation.y=Math.PI-G.theta;rider.rotation.z=G.lean*.8;
+  const spin=G.speed*dt/.52;
+  bike.wF.rotation.x+=spin;bike.wB.rotation.x+=spin;
+  cockpitWheel.rotation.x+=spin;
+  const pp=G.pedalPhase;
+  bike.pedalL.position.y=.62+Math.sin(pp)*.17;bike.pedalL.position.z=.05+Math.cos(pp)*.17;
+  bike.pedalR.position.y=.62+Math.sin(pp+Math.PI)*.17;bike.pedalR.position.z=.05+Math.cos(pp+Math.PI)*.17;
+  riderParts.thighL.rotation.x=Math.sin(pp)*.35;riderParts.thighR.rotation.x=Math.sin(pp+Math.PI)*.35;
+  riderParts.shinL.rotation.x=Math.cos(pp)*.3;riderParts.shinR.rotation.x=Math.cos(pp+Math.PI)*.3;
+  cockpitBar.rotation.z=G.steer*.38;
+  const fp=G.camMode===0;
+  cockpit.visible=fp;bike.g.visible=!fp;rider.visible=!fp;
+  if(fp){
+    camera.position.set(G.pos.x,1.58+G.jumpY+bob,G.pos.z);
+    camera.rotation.set(-.055+G.lean*.12,-G.theta,G.lean);
+    camera.fov=lerp(camera.fov,68+clamp(Math.abs(G.speed)/7.8,0,1)*9,dt*4);
+  }else{
+    const back=G.pos.clone().addScaledVector(f,-7.6);back.y=3.4+G.jumpY*.6;
+    camera.position.lerp(back,1-Math.exp(-dt*5));
+    const look=G.pos.clone().addScaledVector(f,5);look.y=1.5+G.jumpY;
+    camera.lookAt(look);camera.rotation.z+=G.lean*.35;
+    camera.fov=lerp(camera.fov,62,dt*4);
+  }
+  camera.updateProjectionMatrix();
+  // wind streaks around rider
+  wind.visible=Math.abs(G.speed)>2.4&&G.quality>0;
+  if(wind.visible){
+    const pos=windGeo.attributes.position;
+    for(let i=0;i<WIND_N;i++){
+      let z=pos.getZ(i)+G.speed*dt*2.6;
+      if(z>7)z=-22;
+      pos.setZ(i,z);
+    }
+    pos.needsUpdate=true;
+    wind.position.set(G.pos.x,0,G.pos.z);
+    wind.rotation.y=-G.theta;
+    wind.material.opacity=clamp(Math.abs(G.speed)/7.8,0,1)*.6;
+  }
+}
+function animate(){
+  requestAnimationFrame(animate);
+  const rawDt=Math.min(clock.getDelta(),.25);
+  const steps=rawDt>.05?3:1,dt=rawDt/steps;
+  for(let i=0;i<steps;i++)updateBike(dt);
+  const t=clock.elapsedTime;
+  updateWorld(rawDt,t);
+  updateCamera(rawDt);
+  hudT-=rawDt;
+  if(hudT<=0){
+    hudT=.12;
+    $('#speed').textContent=Math.round(Math.abs(G.speed)*3.6);
+    $('#time').textContent=fmtTime(G.time);
+    $('#dist').textContent=Math.round(G.dist);
+  }
+  // auto quality
+  if(rawDt>0)fpsEMA=lerp(fpsEMA,1/rawDt,.04);
+  qualityT-=rawDt;
+  if(qualityT<=0){
+    qualityT=2.5;
+    if(fpsEMA<34&&G.quality>0){G.quality--;renderer.setPixelRatio(isMobile?1.1:1.25);}
+    else if(fpsEMA>55&&G.quality<1){G.quality++;renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.5:1.75));}
+  }
+  renderer.render(scene,camera);
+}
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+resetRide();
+updateCamera(.016);
+animate();
+setTimeout(()=>{if(!renderer.domElement.isConnected)$('#fallback').style.display='grid';},9000);
+</script>
+</body>
+</html>
