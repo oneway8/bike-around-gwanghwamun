@@ -113,11 +113,12 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
   <button class="btn" id="rightBtn" type="button" aria-label="Steer right">▶</button>
 </div>
 <div class="touch" id="pedalBtns">
+  <button class="btn" id="autoBtn" type="button">▶ AUTO cruise</button>
   <button class="btn big" id="pedalBtn" type="button">PEDAL</button>
   <button class="btn big" id="brakeBtn" type="button">BRAKE</button>
   <button class="btn" id="jumpBtn" type="button">⬆ JUMP</button>
 </div>
-<div class="hud" id="hint">W pedal · S brake · A/D steer · Space hop · B bell · C camera</div>
+<div class="hud" id="hint">W pedal · T auto-cruise · S brake · A/D steer · Space hop · B bell · C camera</div>
 
 <div class="overlay" id="titleScreen">
   <div class="card">
@@ -129,6 +130,7 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
       <div>🚲 <b>W / PEDAL</b> — pedal</div><div>🛑 <b>S / BRAKE</b> — brake</div>
       <div>↩️ <b>A · D</b> — steer &amp; lean</div><div>⬆️ <b>Space</b> — hop curbs</div>
       <div>🔔 <b>B</b> — bell (people hop aside)</div><div>📷 <b>C</b> — camera view</div>
+      <div>▶ <b>T / AUTO</b> — hands-free cruise</div><div>🛑 brake stops AUTO</div>
     </div>
     <button class="btn" id="startBtn" type="button">▶ START RIDE</button>
     <p style="font-size:13px;opacity:.75">Free ride anywhere. Real landmark photos: Wikimedia Commons (see CREDITS.md). Optional: record your ride on GIWA Sepolia testnet, or open 🌍 GOOGLE 3D with your own Google key.</p>
@@ -323,18 +325,17 @@ const photoLoader=new THREE.TextureLoader();
 function photoTex(file,rx=1,ry=1,mirror=false){
   const t=photoLoader.load('photos/'+file,undefined,undefined,()=>{});
   t.wrapS=t.wrapT=mirror?THREE.MirroredRepeatWrapping:THREE.RepeatWrapping;
-  t.repeat.set(rx,ry);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
+  t.repeat.set(rx,ry);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();
   return t;
 }
-M.tile.map=photoTex('tile_crop.jpg',5,2,true);            // real giwa roof tiles
+M.tile.map=photoTex('tile_rows.jpg',9,3,true);            // real giwa roof tiles
 M.dancheong.map=photoTex('dancheong_crop.jpg',4,1,true);  // real dancheong painting
 M.stone.map=photoTex('brick_crop.jpg',3,1.4,true);        // real palace stone brick
 M.gravel.map=photoTex('gravel.jpg',20,20,true);           // real gravel
-M.road.map=photoTex('asphalt.jpg',5,36,true);             // real asphalt
-M.plaza.map=photoTex('brick_crop.jpg',10,10,true);
-M.plaza.color=new THREE.Color(0xd8cfbc);
-M.glass.map=photoTex('facade_crop.jpg',1,1);              // real Seoul building facade
-M.glass2.map=photoTex('sejongdaero_crop.jpg',1,1);        // real Sejong-daero buildings
+M.road.map=photoTex('asphalt.jpg',8,36,true);             // real asphalt
+M.plaza.color=new THREE.Color(0xd8cfbc); // plaza paving is per-mesh (world-scale repeat) below
+M.glass.map=photoTex('facade_white.jpg',1.6,2.6,true);              // real Seoul building facade
+M.glass2.map=photoTex('facade_gold.jpg',1.6,2.6,true);        // real Sejong-daero buildings
 M.water.map=photoTex('gyeonghoeru_facade.jpg',1,1);       // pond reflection tint
 M.water.metalness=.75;M.water.roughness=.14;M.water.opacity=.82;
 const waterTex=M.water.map;
@@ -344,6 +345,11 @@ function photoPlane(file,w,h,x,y,z,ry=0,opacity=1){
     new THREE.MeshStandardMaterial({map:photoTex(file),roughness:.92,transparent:opacity<1,opacity,
       polygonOffset:true,polygonOffsetFactor:-2}));
   m.position.set(x,y,z);m.rotation.y=ry;scene.add(m);return m;
+}
+function plazaGround(x,y,z,w,l){ // paving repeat matched to metres: square, unstretched
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,l),
+    new THREE.MeshStandardMaterial({map:photoTex('plaza_paving.jpg',Math.max(1,Math.round(w/4.5)),Math.max(1,Math.round(l/4.5)),true),roughness:.95,color:0xe6dcc8}));
+  m.rotation.x=-Math.PI/2;m.position.set(x,y,z);m.receiveShadow=true;scene.add(m);return m;
 }
 const boxGeo=new THREE.BoxGeometry(1,1,1);
 const cylGeo=new THREE.CylinderGeometry(.5,.5,1,10);
@@ -400,9 +406,9 @@ function blobShadow(parent,x,z,r=.8,op=.28){
     vertexShader:'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
     fragmentShader:'varying vec3 vP;void main(){float h=normalize(vP).y;vec3 c=mix(vec3(.86,.93,.98),vec3(.25,.55,.88),smoothstep(-.05,.55,h));gl_FragColor=vec4(c,1.0);}'}));
   scene.add(skyDome);
-  const mtn=new THREE.Mesh(new THREE.PlaneGeometry(580,120),
-    new THREE.MeshBasicMaterial({map:photoTex('bukaksan_pano.jpg'),fog:false}));
-  mtn.position.set(0,44,-292);scene.add(mtn);   // real Bukaksan photo backdrop
+  const mtn=new THREE.Mesh(new THREE.PlaneGeometry(470,135),
+    new THREE.MeshBasicMaterial({map:photoTex('bukaksan_alpha.png'),transparent:true,alphaTest:.03,depthWrite:false,fog:false}));
+  mtn.position.set(0,50,-292);scene.add(mtn);   // real Bukaksan, sky cut out (no white band)
   const sunBall=sph(scene,new THREE.MeshBasicMaterial({color:0xfff3b0}),150,120,-260,26);
   sunBall.material.fog=false;
   const ridge=(z,h,col,seed)=>{
@@ -436,7 +442,7 @@ function blobShadow(parent,x,z,r=.8,op=.28){
   ground.rotation.x=-Math.PI/2;ground.position.set(0,-.05,-20);scene.add(ground);
   // Sejong-daero road (south)
   box(scene,M.road,0,.01,62,38,.06,176);
-  box(scene,M.plaza,0,.03,58,15,.07,150); // central plaza strip
+  plazaGround(0,.075,58,15,150); // central plaza strip
   // lane markings
   const lineMat=new THREE.MeshBasicMaterial({color:0xffffff});
   const dashMat=new THREE.MeshBasicMaterial({color:0xffd54f});
@@ -448,8 +454,8 @@ function blobShadow(parent,x,z,r=.8,op=.28){
   }
   // palace courtyard gravel + paths
   box(scene,M.gravel,0,.02,-112,132,.06,128);
-  box(scene,M.plaza,0,.05,-92,13,.05,86);
-  box(scene,M.plaza,0,.05,-128,86,.05,11);
+  plazaGround(0,.085,-92,13,86);
+  plazaGround(0,.085,-128,86,11);
   box(scene,M.grass,-48,.04,-92,34,.06,58);
   box(scene,M.grass,48,.04,-92,34,.06,58);
   // pond (Gyeonghoeru, west)
@@ -695,7 +701,7 @@ photoPlane('gyeonghoeru_facade.jpg',16.5,10.5,-44,6.2,-135.1,0,.94); // pond pav
 photoPlane('yi_sunsin.jpg',7.4,5,9,2.7,72,-.45);                    // statue photo board
 photoPlane('king_sejong.jpg',7.4,4.6,-9,2.7,18,.45);
 for(const sd of[-1,1])for(const z of[112,72,32,-8])
-  photoPlane(sd<0?'sejongdaero_crop.jpg':'building_facade.jpg',19,27,sd*31.6,14,z,sd<0?Math.PI/2:-Math.PI/2);
+  photoPlane(sd<0?'facade_gold.jpg':'facade_white.jpg',20,23,sd*31.6,11.8,z,sd<0?Math.PI/2:-Math.PI/2);
 
 /* ---------- traffic: buses & cars ---------- */
 const vehicles=[];
@@ -828,13 +834,13 @@ let cockpitWheel,cockpitBar;
   cockpitWheel=new THREE.Group();cockpitWheel.position.set(0,-1.28,-1.12);cockpit.add(cockpitWheel);
   const tire=new THREE.Mesh(new THREE.TorusGeometry(.52,.05,10,28),M.black);cockpitWheel.add(tire);
   for(let i=0;i<3;i++){const s=box(cockpitWheel,M.white,0,0,0,.03,1,.03);s.rotation.z=i*Math.PI/3;}
-  const basket=box(cockpit,new THREE.MeshStandardMaterial({color:0xb08954,roughness:.9}),0,-.94,-1.14,.44,.3,.3);
-  sph(cockpit,M.cherry,-.1,-.76,-1.14,.11);sph(cockpit,M.leaf,.11,-.75,-1.1,.12);
+  const basket=box(cockpit,new THREE.MeshStandardMaterial({color:0xb08954,roughness:.9}),0,-1.0,-1.16,.42,.28,.28);
+  sph(cockpit,M.cherry,-.09,-.85,-1.16,.075);sph(cockpit,M.leaf,.1,-.84,-1.13,.08); // tiny basket flowers, low
 }
 
 /* sun shadows on the whole scene (cockpit excluded) */
 scene.traverse(o=>{
-  if(o.isMesh&&o.material&&!o.material.transparent){o.castShadow=true;o.receiveShadow=true;}
+  if(o.isMesh&&o.material&&!o.material.transparent){o.castShadow=o.geometry.type!=='PlaneGeometry';o.receiveShadow=true;}
 });
 cockpit.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});
 /* ---------- audio ---------- */
@@ -895,7 +901,7 @@ const G={
   pos:new THREE.Vector3(5,0,126),theta:0,speed:0,steer:0,lean:0,
   vy:0,jumpY:0,grounded:true,pedalPhase:0,
   time:0,dist:0,topSpeed:0,stamps:new Set(),camMode:0,
-  bellAt:-9,crashCool:0,quality:1,photo:false,
+  bellAt:-9,crashCool:0,quality:1,photo:false,auto:false,
 };
 const input={pedal:false,brake:false,left:false,right:false};
 const stampbar=$('#stampbar');
@@ -940,7 +946,7 @@ function finishRide(){
 }
 function resetRide(){
   G.pos.set(5,0,126);G.theta=0;G.speed=0;G.steer=0;G.vy=0;G.jumpY=0;
-  G.time=0;G.dist=0;G.topSpeed=0;G.stamps.clear();G.finished=false;G.freeRide=false;
+  G.time=0;G.dist=0;G.topSpeed=0;G.stamps.clear();G.finished=false;G.freeRide=false;setAuto(false);
   document.querySelectorAll('.stamp').forEach(e=>e.classList.remove('got'));
   $('#stampCount').textContent='0/6';updateObjective();
   $('#resultScreen').classList.add('hidden');
@@ -972,6 +978,12 @@ function toggleCam(){
   popup(G.camMode?'📷 CHASE CAM':'📷 RIDER VIEW',G.camMode?'Watch yourself ride!':'Handlebar view');
   sfx.click();
 }
+function setAuto(v){
+  G.auto=v;const b=$('#autoBtn');
+  b.classList.toggle('held',v);b.textContent=v?'⏸ AUTO on':'▶ AUTO cruise';
+  if(v){initAudio();toast('▶ AUTO cruise — steer with A/D, brake to stop');}
+}
+$('#autoBtn').addEventListener('click',()=>setAuto(!G.auto));
 addEventListener('keydown',e=>{
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
@@ -982,6 +994,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Space')hop();
   if(e.code==='KeyB')ringBell();
   if(e.code==='KeyC')toggleCam();
+  if(e.code==='KeyT')setAuto(!G.auto);
 });
 addEventListener('keyup',e=>{
   if(e.code==='KeyW'||e.code==='ArrowUp')input.pedal=false;
@@ -999,7 +1012,7 @@ function holdBtn(id,key){
   el.addEventListener('contextmenu',e=>e.preventDefault());
 }
 addEventListener('blur',()=>{for(const k in input)input[k]=false;
-  document.querySelectorAll('.held').forEach(e=>e.classList.remove('held'));});
+  document.querySelectorAll('.held:not(#autoBtn)').forEach(e=>e.classList.remove('held'));});
 holdBtn('#pedalBtn','pedal');holdBtn('#brakeBtn','brake');
 holdBtn('#leftBtn','left');holdBtn('#rightBtn','right');
 $('#jumpBtn').addEventListener('click',()=>{initAudio();hop();});
@@ -1162,17 +1175,19 @@ function updateBike(dt){
   const steerTarget=(input.left?-1:0)+(input.right?1:0);
   G.steer=lerp(G.steer,steerTarget,1-Math.exp(-dt*7));
   const MAX=7.8; // 28 km/h
-  if(input.pedal)G.speed+= (G.speed<0?7:2.6*(1-G.speed/MAX))*dt;
+  if(input.brake&&G.auto)setAuto(false);
+  const pedaling=input.pedal||G.auto;
+  if(pedaling)G.speed+= (G.speed<0?7:2.6*(1-G.speed/MAX))*dt;
   else G.speed-=G.speed*.32*dt+ (Math.abs(G.speed)>.02?.12*dt*Math.sign(G.speed):0);
   if(input.brake){
     if(G.speed>.25)G.speed-=7.5*dt;
     else G.speed=Math.max(-1.6,G.speed-2.2*dt);
   }
   G.speed=clamp(G.speed,-1.6,MAX);
-  if(Math.abs(G.speed)<.02&&!input.pedal&&!input.brake)G.speed=0;
+  if(Math.abs(G.speed)<.02&&!pedaling&&!input.brake)G.speed=0;
   const turnRate=G.steer*clamp(Math.abs(G.speed)/2.4,0,1.35)*1.15*Math.sign(G.speed||1);
   G.theta+=turnRate*dt;
-  if(Math.abs(G.speed)<.6&&input.pedal)G.theta+=G.steer*dt*.75; // steer visibly from a standstill
+  if(Math.abs(G.speed)<.6&&pedaling)G.theta+=G.steer*dt*.75; // steer visibly from a standstill
   G.lean=lerp(G.lean,-G.steer*clamp(Math.abs(G.speed)/MAX,0,1)*.42,1-Math.exp(-dt*6));
   const f=forwardVec();
   const prev=G.pos.clone();
@@ -1193,7 +1208,7 @@ function updateBike(dt){
   }
   G.pedalPhase+=G.speed*dt*1.9;
   pedalClickT-=dt;
-  if(input.pedal&&Math.abs(G.speed)>.5&&pedalClickT<=0){pedalClickT=.34;sfx.click();}
+  if(pedaling&&Math.abs(G.speed)>.5&&pedalClickT<=0){pedalClickT=.34;sfx.click();}
   for(const l of LANDMARKS){
     if(Math.hypot(G.pos.x-l.x,G.pos.z-l.z)<l.r)collectStamp(l);
   }

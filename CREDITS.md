@@ -108,3 +108,5 @@ Photos were resized (max 1024 px) and some were cropped for texture use; no othe
 
 Google Photorealistic 3D Tiles are NOT included or scraped. The optional GOOGLE 3D view
 only loads with a Google Map Tiles API key that the player pastes themselves.
+
+Derived crops (same licences as their source photos above): plaza_paving.jpg, tile_rows.jpg, facade_white.jpg, facade_gold.jpg, facade_striped.jpg, bukaksan_alpha.png (sky made transparent).
