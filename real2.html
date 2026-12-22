@@ -31,8 +31,9 @@
     background:rgba(10,25,40,.55);border-radius:50%;width:60px;height:60px;font-size:15px;font-weight:800}
   #touchL{left:12px;bottom:110px}#touchR{right:12px;bottom:110px;flex-direction:column}
   @media (pointer:coarse){.touch{display:flex}#hint{display:none}}
-  #error{inset:0;display:none;place-items:center;background:rgba(10,25,40,.72);z-index:20;
-    pointer-events:auto;text-align:center;padding:24px}
+  #error{top:118px;left:50%;transform:translateX(-50%);display:none;z-index:20;
+    pointer-events:none;text-align:center;padding:10px 16px;max-width:min(92vw,620px);
+    background:rgba(120,25,25,.82);border:1px solid rgba(255,255,255,.4);border-radius:14px}
 </style>
 <script type="importmap">
 {"imports":{
@@ -71,9 +72,15 @@
 </svg>
 <div class="touch" id="touchL"><button id="btnL">◀</button><button id="btnR">▶</button></div>
 <div class="touch" id="touchR"><button id="btnAuto">AUTO</button><button id="btnPedal">PEDAL</button><button id="btnBrake">BRAKE</button></div>
-<div class="hud" id="error"><div><h2>Real Seoul could not load</h2><p id="errorText"></p>
-<p>Check the connection, then reload. The cartoon mode in the main game still works.</p></div></div>
+<div class="hud" id="error"><b>Tiles failed — you can still ride.</b>
+<div id="errorText"></div></div>
 
+<script>
+setTimeout(function(){if(!window.__realStarted){var e=document.getElementById('error');
+e.style.display='block';document.getElementById('errorText').textContent=
+'Game scripts failed to load (CDN/network). Reload to retry.';
+document.getElementById('loading').style.display='none';}},15000);
+</script>
 <script type="module">
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -118,43 +125,60 @@ sun.position.set(-300, 500, 200); scene.add(sun);
 const camera = new THREE.PerspectiveCamera(68, innerWidth/innerHeight, 0.1, 9000);
 camera.position.set(0, 1.7, 0);
 
-/* --- Google Photorealistic 3D Tiles via NASA 3DTilesRendererJS --- */
-const tiles = new TilesRenderer('https://tile.googleapis.com/v1/3dtiles/root.json');
-tiles.registerPlugin(new GoogleCloudAuthPlugin({
-  accessToken: GOOGLE_TILES_KEY,   // current API (older docs/examples: apiToken)
-  apiToken: GOOGLE_TILES_KEY,      // harmless duplicate for older builds
-  autoRefreshToken: true,
-}));
-tiles.registerPlugin(new ReorientationPlugin({
-  lat: START.lat * Math.PI/180, lon: START.lon * Math.PI/180,
-  height: GROUND_ELLIPSOID_H, recenter: true,
-}));
-const draco = new DRACOLoader();
-draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/draco/gltf/');
-tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
-tiles.errorTarget = matchMedia('(pointer:coarse)').matches ? 14 : 10; // lower = sharper
-tiles.setCamera(camera);
-tiles.setResolutionFromRenderer(camera, renderer);
-scene.add(tiles.group);
-
-let tilesReady = false, loadFailed = false;
-tiles.addEventListener('load-tile-set', () => { tilesReady = true; });
-tiles.addEventListener('load-error', e => {
-  if (!tilesReady) {
-    loadFailed = true;
-    $('#errorText').textContent = 'Tile request failed (' +
-      ((e && e.error && e.error.message) || 'network/quota') + ').';
-    $('#error').style.display = 'grid';
-  }
-});
+/* --- Google Photorealistic 3D Tiles via NASA 3DTilesRendererJS ---
+   Tiles are optional: init/update failures never stop the ride loop. */
+let tiles = null, tilesReady = false, loadFailed = false, loadErrorMsg = '';
+function showTileError(msg) {
+  loadFailed = true; loadErrorMsg = msg;
+  $('#errorText').textContent = msg;
+  $('#error').style.display = 'block';
+  $('#loading').style.display = 'none';
+}
+try {
+  tiles = new TilesRenderer('https://tile.googleapis.com/v1/3dtiles/root.json');
+  tiles.registerPlugin(new GoogleCloudAuthPlugin({
+    accessToken: GOOGLE_TILES_KEY,
+    apiToken: GOOGLE_TILES_KEY,
+    autoRefreshToken: true,
+  }));
+  tiles.registerPlugin(new ReorientationPlugin({
+    lat: START.lat * Math.PI/180, lon: START.lon * Math.PI/180,
+    height: GROUND_ELLIPSOID_H, recenter: true,
+  }));
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/draco/gltf/');
+  tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
+  tiles.errorTarget = matchMedia('(pointer:coarse)').matches ? 14 : 10;
+  tiles.setCamera(camera);
+  tiles.setResolutionFromRenderer(camera, renderer);
+  scene.add(tiles.group);
+  tiles.addEventListener('load-tile-set', () => { tilesReady = true; });
+  tiles.addEventListener('load-error', e => {
+    const m = (e && e.error && e.error.message) || (e && e.message) || 'network/quota';
+    if (!tilesReady) showTileError('Tile request failed: ' + m);
+  });
+} catch (e) {
+  tiles = null;
+  showTileError('Tiles init failed: ' + ((e && e.message) || e));
+}
+/* 15s loading timeout: explain, keep riding. */
+setTimeout(() => {
+  if (!tilesReady && !loadFailed)
+    showTileError('Tiles still not loaded after 15s — slow network, daily quota ' +
+      'used up, or key restriction. Riding still works; reload to retry tiles.');
+}, 15000);
 function pendingTiles() {
-  const s = tiles.stats || {};
-  if (typeof s.downloading === 'number' || typeof s.parsing === 'number')
-    return (s.downloading||0) + (s.parsing||0);
-  const q = q => (q && Array.isArray(q.items) ? q.items.length : 0);
-  return q(tiles.downloadQueue) + q(tiles.parseQueue);
+  if (!tiles) return 0;
+  try {
+    const s = tiles.stats || {};
+    if (typeof s.downloading === 'number' || typeof s.parsing === 'number')
+      return (s.downloading||0) + (s.parsing||0);
+    const q = q => (q && Array.isArray(q.items) ? q.items.length : 0);
+    return q(tiles.downloadQueue) + q(tiles.parseQueue);
+  } catch (e) { return 0; }
 }
 function updateAttribution() {
+  if (!tiles) return;
   try {
     const list = typeof tiles.getAttributions === 'function' ? tiles.getAttributions() : null;
     if (list && list.length)
@@ -252,7 +276,7 @@ $('#btnAuto').addEventListener('click', () => { R.auto = !R.auto; toast(R.auto ?
 addEventListener('resize', () => {
   camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  tiles.setResolutionFromRenderer(camera, renderer);
+  try { if (tiles) tiles.setResolutionFromRenderer(camera, renderer); } catch (e) {}
 });
 
 /* --- Main loop --- */
@@ -274,15 +298,18 @@ function animate(now) {
   $('#handlebar').style.transform =
     'translateX(-50%) translateY(' + (bob*90) + 'px) rotate(' + (R.steer*7 + R.lean*.35) + 'deg)';
 
-  camera.updateMatrixWorld();
-  tiles.update();
-  renderer.render(scene, camera);
-
+  /* HUD/FPS first: never blocked by tile/render errors. */
   hudT -= rawDt;
   if (hudT <= 0) { hudT = .12; updateHud(); $('#fps').textContent = Math.round(fpsEma) + ' FPS'; }
   attribT -= rawDt;
   if (attribT <= 0) { attribT = 2; updateAttribution(); }
+
+  camera.updateMatrixWorld();
+  try { if (tiles) tiles.update(); }
+  catch (e) { if (!loadFailed) showTileError('Tile update failed: ' + ((e && e.message) || e)); tiles = null; }
+  try { renderer.render(scene, camera); } catch (e) { /* keep loop alive */ }
 }
+window.__realStarted = true;
 reset();
 requestAnimationFrame(animate);
 </script>
