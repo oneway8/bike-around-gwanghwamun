@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Real Seoul Ride — Gwanghwamun (Three.js prototype)</title>
+<style>
+  *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#8ec9e8;
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff}
+  #app{position:fixed;inset:0}canvas{display:block}
+  .hud{position:fixed;z-index:10;text-shadow:0 1px 4px rgba(0,0,0,.65);pointer-events:none}
+  #top{top:calc(env(safe-area-inset-top,0px) + 10px);left:12px;right:12px;display:flex;
+    justify-content:space-between;gap:10px;align-items:flex-start}
+  .card{background:rgba(10,25,40,.55);border:1px solid rgba(255,255,255,.25);border-radius:14px;
+    padding:9px 13px;backdrop-filter:blur(6px)}
+  #title{font-weight:800;font-size:17px}#objective{font-size:14px;margin-top:2px}
+  #stats{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;line-height:1.45}
+  #speed{font-size:30px;font-weight:800;line-height:1}
+  #loading{top:76px;left:50%;transform:translateX(-50%);font-size:14px;white-space:nowrap}
+  #toast{top:22%;left:50%;transform:translateX(-50%);font-size:30px;font-weight:900;text-align:center;
+    opacity:0;transition:opacity .25s}
+  #attrib{right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 6px);font-size:11px;
+    background:rgba(255,255,255,.75);color:#222;text-shadow:none;padding:2px 7px;border-radius:6px;
+    max-width:70vw;text-align:right}
+  #hint{left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);font-size:13px}
+  #handlebar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);
+    width:min(74vw,480px);z-index:9;pointer-events:none;transform:translateX(-50%);
+    transform-origin:50% 100%;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))}
+  .touch{position:fixed;z-index:11;display:none;gap:10px}
+  .touch button{pointer-events:auto;border:1px solid rgba(255,255,255,.4);color:#fff;
+    background:rgba(10,25,40,.55);border-radius:50%;width:60px;height:60px;font-size:15px;font-weight:800}
+  #touchL{left:12px;bottom:110px}#touchR{right:12px;bottom:110px;flex-direction:column}
+  @media (pointer:coarse){.touch{display:flex}#hint{display:none}}
+  #error{inset:0;display:none;place-items:center;background:rgba(10,25,40,.72);z-index:20;
+    pointer-events:auto;text-align:center;padding:24px}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+  "3d-tiles-renderer":"https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.25/build/index.three.js",
+  "3d-tiles-renderer/three":"https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.25/build/index.three.js",
+  "3d-tiles-renderer/plugins":"https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.25/build/index.plugins.js",
+  "3d-tiles-renderer/three/plugins":"https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.25/build/index.three-plugins.js",
+  "3d-tiles-renderer/core":"https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.25/build/index.core.js",
+  "3d-tiles-renderer/core/plugins":"https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.25/build/index.core-plugins.js"
+}}
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div class="hud" id="top">
+  <div class="card"><div id="title">🚲 Real Seoul — Sejong-daero → Gwanghwamun</div>
+    <div id="objective">🎯 Admiral Yi Sun-sin</div></div>
+  <div class="card" id="stats"><div><span id="speed">0</span> km/h</div>
+    <div><span id="dist">0</span> m · <span id="time">0:00</span></div>
+    <div>🏅 <span id="stamps">0/2</span> · <span id="fps">– FPS</span></div></div>
+</div>
+<div class="hud card" id="loading">Loading Google photorealistic tiles…</div>
+<div class="hud" id="toast"></div>
+<div class="hud card" id="hint">W pedal · S brake · A/D steer · T AUTO cruise · B bell · R reset</div>
+<div class="hud" id="attrib">Imagery © Google</div>
+<svg id="handlebar" viewBox="0 0 560 150" aria-hidden="true">
+  <path d="M70 118 Q150 62 280 62 Q410 62 490 118" fill="none" stroke="#222" stroke-width="15" stroke-linecap="round"/>
+  <path d="M70 118 Q150 62 280 62 Q410 62 490 118" fill="none" stroke="#cfd6dd" stroke-width="6" stroke-linecap="round"/>
+  <rect x="268" y="58" width="24" height="92" rx="9" fill="#2b2f36"/>
+  <circle cx="280" cy="66" r="17" fill="#e33" stroke="#fff" stroke-width="4"/>
+  <ellipse cx="72" cy="120" rx="42" ry="17" fill="#333" transform="rotate(28 72 120)"/>
+  <ellipse cx="488" cy="120" rx="42" ry="17" fill="#333" transform="rotate(-28 488 120)"/>
+  <circle cx="92" cy="104" r="24" fill="#f2c29b"/><circle cx="468" cy="104" r="24" fill="#f2c29b"/>
+</svg>
+<div class="touch" id="touchL"><button id="btnL">◀</button><button id="btnR">▶</button></div>
+<div class="touch" id="touchR"><button id="btnAuto">AUTO</button><button id="btnPedal">PEDAL</button><button id="btnBrake">BRAKE</button></div>
+<div class="hud" id="error"><div><h2>Real Seoul could not load</h2><p id="errorText"></p>
+<p>Check the connection, then reload. The cartoon mode in the main game still works.</p></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { TilesRenderer } from '3d-tiles-renderer/three';
+import { GoogleCloudAuthPlugin, ReorientationPlugin, GLTFExtensionsPlugin }
+  from '3d-tiles-renderer/three/plugins';
+
+/* Restricted key (Map Tiles API only, referrer-locked to this site + localhost),
+   reused from index.html. Never log it. */
+const GOOGLE_TILES_KEY = 'AIzaSyB_yeg5lh0x-nyo20uJa-OfUc7lKAG4Vv8';
+const START = { lat: 37.5685, lon: 126.9769 };      // Sejong-daero, plaza axis
+const GROUND_ELLIPSOID_H = 62.8;                     // street surface ellipsoid height
+const LANDMARKS = [
+  { id:'yi',     icon:'⚔️', name:'Admiral Yi Sun-sin', lat:37.5708, lon:126.9769 },
+  { id:'sejong', icon:'👑', name:'King Sejong',       lat:37.5723, lon:126.9769 },
+];
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const lerp = (a,b,t) => a + (b-a)*t;
+
+/* ReorientationPlugin local frame: origin at START, +Z north, +X west, +Y up. */
+for (const l of LANDMARKS) {
+  const north = (l.lat - START.lat) * 111320;
+  const east  = (l.lon - START.lon) * 111320 * Math.cos(START.lat * Math.PI/180);
+  l.x = -east; l.z = north; l.got = false;
+}
+
+const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+$('#app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8ec9e8);
+scene.fog = new THREE.Fog(0xcfe4f2, 900, 6500);
+scene.add(new THREE.HemisphereLight(0xdff2ff, 0x8a7a5f, 1.15));
+const sun = new THREE.DirectionalLight(0xfff2dd, 1.6);
+sun.position.set(-300, 500, 200); scene.add(sun);
+
+const camera = new THREE.PerspectiveCamera(68, innerWidth/innerHeight, 0.1, 9000);
+camera.position.set(0, 1.7, 0);
+
+/* --- Google Photorealistic 3D Tiles via NASA 3DTilesRendererJS --- */
+const tiles = new TilesRenderer('https://tile.googleapis.com/v1/3dtiles/root.json');
+tiles.registerPlugin(new GoogleCloudAuthPlugin({
+  accessToken: GOOGLE_TILES_KEY,   // current API (older docs/examples: apiToken)
+  apiToken: GOOGLE_TILES_KEY,      // harmless duplicate for older builds
+  autoRefreshToken: true,
+}));
+tiles.registerPlugin(new ReorientationPlugin({
+  lat: START.lat * Math.PI/180, lon: START.lon * Math.PI/180,
+  height: GROUND_ELLIPSOID_H, recenter: true,
+}));
+const draco = new DRACOLoader();
+draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/draco/gltf/');
+tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
+tiles.errorTarget = matchMedia('(pointer:coarse)').matches ? 14 : 10; // lower = sharper
+tiles.setCamera(camera);
+tiles.setResolutionFromRenderer(camera, renderer);
+scene.add(tiles.group);
+
+let tilesReady = false, loadFailed = false;
+tiles.addEventListener('load-tile-set', () => { tilesReady = true; });
+tiles.addEventListener('load-error', e => {
+  if (!tilesReady) {
+    loadFailed = true;
+    $('#errorText').textContent = 'Tile request failed (' +
+      ((e && e.error && e.error.message) || 'network/quota') + ').';
+    $('#error').style.display = 'grid';
+  }
+});
+function pendingTiles() {
+  const s = tiles.stats || {};
+  if (typeof s.downloading === 'number' || typeof s.parsing === 'number')
+    return (s.downloading||0) + (s.parsing||0);
+  const q = q => (q && Array.isArray(q.items) ? q.items.length : 0);
+  return q(tiles.downloadQueue) + q(tiles.parseQueue);
+}
+function updateAttribution() {
+  try {
+    const list = typeof tiles.getAttributions === 'function' ? tiles.getAttributions() : null;
+    if (list && list.length)
+      $('#attrib').textContent = list.map(a => a.value || a).filter(Boolean).join(' · ');
+  } catch (e) { /* keep default Google attribution */ }
+}
+
+/* --- Ride state (local metres: x west, z north, heading deg clockwise from north) --- */
+const R = { x:0, z:0, heading:0, speed:0, steer:0, lean:0, auto:false,
+            dist:0, time:0, stamps:0 };
+const input = { pedal:false, brake:false, left:false, right:false };
+function reset() {
+  R.x = R.z = R.heading = R.speed = R.steer = R.lean = R.dist = R.time = 0;
+  R.auto = false; R.stamps = 0;
+  for (const l of LANDMARKS) l.got = false;
+  toast('🚲 Sejong-daero — ride north!');
+}
+let toastTimer = 0;
+function toast(text) {
+  const el = $('#toast'); el.textContent = text; el.style.opacity = 1;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.opacity = 0, 2200);
+}
+function step(dt) {
+  const MAX = 8.5; // ~31 km/h
+  if (input.brake) R.auto = false;
+  const steerTarget = (input.left ? -1 : 0) + (input.right ? 1 : 0);
+  R.steer = lerp(R.steer, steerTarget, 1 - Math.exp(-dt*7));
+  const pedaling = input.pedal || R.auto;
+  if (pedaling) R.speed += (R.speed < 0 ? 7 : 2.6 * (1 - R.speed/MAX)) * dt;
+  else R.speed -= R.speed * .32 * dt + (Math.abs(R.speed) > .02 ? .12*dt*Math.sign(R.speed) : 0);
+  if (input.brake) R.speed = R.speed > .25 ? R.speed - 7.5*dt : Math.max(-1.6, R.speed - 2.2*dt);
+  R.speed = clamp(R.speed, -1.6, MAX);
+  if (Math.abs(R.speed) < .02 && !pedaling && !input.brake) R.speed = 0;
+  const turn = R.steer * clamp(Math.abs(R.speed)/2.4, 0, 1.35) * 52 * Math.sign(R.speed || 1);
+  R.heading = (R.heading + turn*dt +
+    (Math.abs(R.speed) < .6 && pedaling ? R.steer*dt*38 : 0) + 360) % 360;
+  R.lean = lerp(R.lean, -R.steer * clamp(Math.abs(R.speed)/MAX, 0, 1) * 13,
+                1 - Math.exp(-dt*6));
+  const move = R.speed * dt, rad = R.heading * Math.PI/180;
+  R.x -= Math.sin(rad) * move;   // east is -X in this frame
+  R.z += Math.cos(rad) * move;   // north is +Z
+  R.x = clamp(R.x, -700, 700); R.z = clamp(R.z, -300, 1400);
+  R.dist += Math.abs(move); R.time += dt;
+  for (const l of LANDMARKS) {
+    if (!l.got && Math.hypot(R.x - l.x, R.z - l.z) < 45) {
+      l.got = true; R.stamps++;
+      toast('🏅 ' + l.icon + ' ' + l.name + ' stamp! (' + R.stamps + '/2)');
+    }
+  }
+}
+function fmtTime(s) { return Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0'); }
+function updateHud() {
+  $('#speed').textContent = Math.round(Math.abs(R.speed) * 3.6);
+  $('#dist').textContent = Math.round(R.dist);
+  $('#time').textContent = fmtTime(R.time);
+  $('#stamps').textContent = R.stamps + '/2';
+  const next = LANDMARKS.find(l => !l.got);
+  if (next) {
+    const d = Math.hypot(R.x - next.x, R.z - next.z);
+    const bearing = (Math.atan2(-(next.x - R.x), next.z - R.z) * 180/Math.PI + 360) % 360;
+    const rel = ((bearing - R.heading + 540) % 360) - 180;
+    const arrow = ['⬆️','↗️','➡️','↘️','⬇️','↙️','⬅️','↖️'][Math.round(((rel+360)%360)/45) % 8];
+    $('#objective').textContent = '🎯 ' + next.icon + ' ' + next.name + ' · ' + Math.round(d) + 'm ' + arrow;
+  } else $('#objective').textContent = '🏆 Both stamps — keep riding to Gwanghwamun!';
+  const p = pendingTiles();
+  const load = $('#loading');
+  if (loadFailed) load.style.display = 'none';
+  else if (!tilesReady) { load.style.display = ''; load.textContent = 'Loading Google photorealistic tiles…'; }
+  else if (p >= 20) { load.style.display = ''; load.textContent = 'Sharpening the street… ' + p + ' tiles'; }
+  else load.style.display = 'none';
+}
+
+/* --- Input --- */
+const keyMap = { KeyW:'pedal', ArrowUp:'pedal', KeyS:'brake', ArrowDown:'brake',
+                 KeyA:'left', ArrowLeft:'left', KeyD:'right', ArrowRight:'right' };
+addEventListener('keydown', e => {
+  if (keyMap[e.code]) { input[keyMap[e.code]] = true; e.preventDefault(); }
+  else if (e.code === 'KeyT') { R.auto = !R.auto; toast(R.auto ? '▶ AUTO-CRUISE ON' : '⏸ AUTO off'); }
+  else if (e.code === 'KeyB') toast('🔔 Ding ding!');
+  else if (e.code === 'KeyR') reset();
+});
+addEventListener('keyup', e => { if (keyMap[e.code]) input[keyMap[e.code]] = false; });
+addEventListener('blur', () => { input.pedal = input.brake = input.left = input.right = false; });
+function hold(id, prop) {
+  const el = $(id);
+  const on = e => { input[prop] = true; e.preventDefault(); };
+  const off = () => { input[prop] = false; };
+  el.addEventListener('pointerdown', on);
+  el.addEventListener('pointerup', off); el.addEventListener('pointerleave', off);
+  el.addEventListener('pointercancel', off);
+}
+hold('#btnL','left'); hold('#btnR','right'); hold('#btnPedal','pedal'); hold('#btnBrake','brake');
+$('#btnAuto').addEventListener('click', () => { R.auto = !R.auto; toast(R.auto ? '▶ AUTO-CRUISE ON' : '⏸ AUTO off'); });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  tiles.setResolutionFromRenderer(camera, renderer);
+});
+
+/* --- Main loop --- */
+let last = performance.now(), fpsEma = 60, hudT = 0, attribT = 0;
+function animate(now) {
+  requestAnimationFrame(animate);
+  const rawDt = clamp((now - last)/1000, 0, .25); last = now;
+  if (rawDt > 0) fpsEma = lerp(fpsEma, 1/rawDt, .05);
+  const steps = Math.min(15, Math.max(1, Math.ceil(rawDt/(1/60))));
+  for (let i = 0; i < steps; i++) step(rawDt/steps);
+
+  const bob = Math.abs(R.speed) > .3 ? Math.sin(R.time*9) * clamp(Math.abs(R.speed)/8,0,1) * .035 : 0;
+  camera.position.set(R.x, 1.7 + bob, R.z);
+  const rad = R.heading * Math.PI/180;
+  camera.lookAt(R.x - Math.sin(rad)*10, 1.55, R.z + Math.cos(rad)*10);
+  camera.rotateZ(R.lean * Math.PI/180);
+  camera.fov = 68 + clamp(Math.abs(R.speed)/8.5, 0, 1) * 7;
+  camera.updateProjectionMatrix();
+  $('#handlebar').style.transform =
+    'translateX(-50%) translateY(' + (bob*90) + 'px) rotate(' + (R.steer*7 + R.lean*.35) + 'deg)';
+
+  camera.updateMatrixWorld();
+  tiles.update();
+  renderer.render(scene, camera);
+
+  hudT -= rawDt;
+  if (hudT <= 0) { hudT = .12; updateHud(); $('#fps').textContent = Math.round(fpsEma) + ' FPS'; }
+  attribT -= rawDt;
+  if (attribT <= 0) { attribT = 2; updateAttribution(); }
+}
+reset();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
