@@ -64,7 +64,7 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
 #toast{bottom:calc(150px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%) scale(.8);background:#fff;border:3px solid #17202a;border-radius:999px;padding:7px 16px;font-weight:1000;opacity:0;transition:.18s}
 #toast.show{opacity:1;transform:translateX(-50%) scale(1)}
 .touch .btn.held,.btn.held{background:#ffd54f!important;color:#17202a;transform:scale(.93)}
-#googlePanel{position:fixed;z-index:22;top:calc(112px + env(safe-area-inset-top));right:10px;width:min(92vw,340px);background:#fffdf4;border:3px solid #17202a;border-radius:16px;box-shadow:6px 6px 0 rgba(0,0,0,.3);padding:14px;font-size:14px;line-height:1.45}
+#googlePanel{position:fixed;z-index:26;top:calc(112px + env(safe-area-inset-top));right:10px;width:min(92vw,340px);background:#fffdf4;border:3px solid #17202a;border-radius:16px;box-shadow:6px 6px 0 rgba(0,0,0,.3);padding:14px;font-size:14px;line-height:1.45}
 #googlePanel h3{margin:0 0 6px}#googlePanel .btn{width:100%;margin-top:8px}
 #googlePanel input{width:100%;padding:10px;border:2px solid #17202a;border-radius:10px;font:inherit}
 #cesiumWrap{position:fixed;inset:0;z-index:25;background:#000}
@@ -133,7 +133,7 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
       <div>▶ <b>T / AUTO</b> — hands-free cruise</div><div>🛑 brake stops AUTO</div>
     </div>
     <button class="btn" id="startBtn" type="button">▶ START RIDE</button>
-    <p style="font-size:13px;opacity:.75">Free ride anywhere. Real landmark photos: Wikimedia Commons (see CREDITS.md). Optional: record your ride on GIWA Sepolia testnet, or open 🌍 GOOGLE 3D with your own Google key.</p>
+    <p style="font-size:13px;opacity:.75">Free ride anywhere. Real landmark photos: Wikimedia Commons (see CREDITS.md). Optional: record your ride on GIWA Sepolia testnet, or tap 🌍 GOOGLE 3D to see the real Gwanghwamun in Google's photorealistic 3D.</p>
   </div>
 </div>
 
@@ -166,16 +166,18 @@ body.photomode #vignette{background:radial-gradient(ellipse at center,transparen
 </div>
 <div id="googlePanel" class="hidden">
   <h3>🌍 Google Photorealistic 3D</h3>
-  <p>See the real Gwanghwamun in Google's photorealistic 3D tiles. This needs <b>your own</b> Google Map Tiles API key (Google requires billing on the key). Your key is stored only in this browser (localStorage) and sent only to Google.</p>
-  <p>1. Create a key: <a href="https://developers.google.com/maps/documentation/tile/3d-tiles" target="_blank" rel="noopener">Google 3D Tiles docs</a><br>2. Paste it here, then open the view.</p>
-  <input id="googleKey" type="password" placeholder="Paste your Google Map Tiles API key" autocomplete="off">
-  <button class="btn" id="googleOpen" type="button">🌍 Open GOOGLE 3D view</button>
+  <p>The real Gwanghwamun in Google's photorealistic 3D tiles loads with the built-in key — just tap 🌍 GOOGLE 3D.</p>
+  <p style="font-size:13px;opacity:.8">Optional: use your own Google Map Tiles API key instead (<a href="https://developers.google.com/maps/documentation/tile/3d-tiles" target="_blank" rel="noopener">docs</a>). It is stored only in this browser (localStorage) and sent only to Google.</p>
+  <input id="googleKey" type="password" placeholder="Optional: your own Google Map Tiles API key" autocomplete="off">
+  <button class="btn" id="googleOpen" type="button">🌍 Open with my key</button>
+  <button class="btn" id="googleBuiltin" type="button">↺ Use built-in key</button>
   <button class="btn" id="googleClose" type="button">Close</button>
   <div id="googleStatus" style="font-weight:800;margin-top:6px"></div>
 </div>
 <div id="cesiumWrap" class="hidden">
   <div id="cesiumBox"></div>
-  <div class="bar"><span class="attr">Imagery © Google — Photorealistic 3D Tiles (your API key)</span>
+  <div class="bar"><span class="attr">Imagery © Google — Photorealistic 3D Tiles</span>
+  <button class="btn" id="googleSettings" type="button" title="Use your own API key">⚙ Key</button>
   <button class="btn" id="cesiumClose" type="button">✕ Back to game</button></div>
 </div>
 <div id="fallback"><div>🚲 This ride needs a modern browser with WebGL + internet (Three.js CDN).<br>Please try a recent Chrome / Safari / Edge.</div></div>
@@ -1039,21 +1041,17 @@ $('#shareBtn').addEventListener('click',async()=>{
   catch(e){$('#shareMsg').textContent=text;}
 });
 
-/* ---------- photo mode + optional Google 3D Tiles (player's own key) ---------- */
+/* ---------- photo mode + Google Photorealistic 3D Tiles ---------- */
 $('#photoBtn').addEventListener('click',e=>{
   G.photo=!G.photo;document.body.classList.toggle('photomode',G.photo);
   renderer.toneMappingExposure=G.photo?1.22:1.1;
   e.target.classList.toggle('held',G.photo);
   toast(G.photo?'📸 PHOTO MODE — real textures + shadows':'📸 Photo mode off');
 });
-let cesiumViewer=null;
+let cesiumViewer=null,googleLoading=false;
+/* Built-in browser key: referrer-restricted to this site + localhost, daily quota capped. */
+const GOOGLE_TILES_KEY='AIzaSyB_yeg5lh0x-nyo20uJa-OfUc7lKAG4Vv8';
 const gStatus=t=>{$('#googleStatus').textContent=t;};
-$('#googleBtn').addEventListener('click',()=>{
-  $('#googlePanel').classList.toggle('hidden');
-  const saved=localStorage.getItem('gmapsTilesKey');
-  if(saved)$('#googleKey').value=saved;
-});
-$('#googleClose').addEventListener('click',()=>$('#googlePanel').classList.add('hidden'));
 function loadCesium(){
   return new Promise((res,rej)=>{
     if(window.Cesium)return res();
@@ -1066,10 +1064,11 @@ function loadCesium(){
     document.head.appendChild(js);
   });
 }
-$('#googleOpen').addEventListener('click',async()=>{
-  const key=$('#googleKey').value.trim();
-  if(!key){gStatus('Paste your own Google Map Tiles API key first — see the docs link above.');return;}
-  localStorage.setItem('gmapsTilesKey',key);
+async function openGoogle3D(key){
+  if(googleLoading)return;
+  googleLoading=true;
+  const btn=$('#googleBtn'),label=btn.textContent;
+  btn.textContent='🌍 Loading…';btn.disabled=true;
   gStatus('Loading Google Photorealistic 3D Tiles…');
   try{
     await loadCesium();
@@ -1080,7 +1079,7 @@ $('#googleOpen').addEventListener('click',async()=>{
         fullscreenButton:false,infoBox:false,selectionIndicator:false});
       cesiumViewer.scene.globe.show=false;
     }
-    if(cesiumViewer._tileset){cesiumViewer.scene.primitives.remove(cesiumViewer._tileset);}
+    if(cesiumViewer._tileset){cesiumViewer.scene.primitives.remove(cesiumViewer._tileset);cesiumViewer._tileset=null;}
     let tileset;
     if(Cesium.createGooglePhotorealistic3DTileset){
       tileset=await Cesium.createGooglePhotorealistic3DTileset(key);
@@ -1092,14 +1091,39 @@ $('#googleOpen').addEventListener('click',async()=>{
     cesiumViewer._tileset=cesiumViewer.scene.primitives.add(tileset);
     cesiumViewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(126.9769,37.5715,420),
       orientation:{heading:Cesium.Math.toRadians(0),pitch:Cesium.Math.toRadians(-32),roll:0},duration:0});
+    $('#googlePanel').classList.add('hidden');
     gStatus('');
   }catch(e){
     $('#cesiumWrap').classList.add('hidden');
-    gStatus('Google 3D failed ('+(e.message||e)+'). Check your key has Map Tiles API enabled. The game still works!');
+    $('#googlePanel').classList.remove('hidden');
+    gStatus('Google 3D could not load right now ('+(e.message||e)+'). The daily free quota may be used up — try again later, or use your own key below. The game still works!');
+  }finally{
+    googleLoading=false;btn.textContent=label;btn.disabled=false;
   }
+}
+$('#googleBtn').addEventListener('click',()=>{
+  const own=localStorage.getItem('gmapsTilesKey');
+  openGoogle3D(own||GOOGLE_TILES_KEY);
 });
+$('#googleSettings').addEventListener('click',()=>{
+  const saved=localStorage.getItem('gmapsTilesKey');
+  if(saved)$('#googleKey').value=saved;
+  $('#googlePanel').classList.toggle('hidden');
+});
+$('#googleOpen').addEventListener('click',()=>{
+  const key=$('#googleKey').value.trim();
+  if(!key){gStatus('Paste your own key first, or tap "Use built-in key".');return;}
+  localStorage.setItem('gmapsTilesKey',key);
+  openGoogle3D(key);
+});
+$('#googleBuiltin').addEventListener('click',()=>{
+  localStorage.removeItem('gmapsTilesKey');$('#googleKey').value='';
+  openGoogle3D(GOOGLE_TILES_KEY);
+});
+$('#googleClose').addEventListener('click',()=>$('#googlePanel').classList.add('hidden'));
 $('#cesiumClose').addEventListener('click',()=>{
   $('#cesiumWrap').classList.add('hidden');
+  $('#googlePanel').classList.add('hidden');
   if(cesiumViewer){cesiumViewer.destroy();cesiumViewer=null;$('#cesiumBox').innerHTML='';}
 });
 
