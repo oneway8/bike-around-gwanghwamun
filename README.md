@@ -1,53 +1,35 @@
-# Bike Around Gwanghwamun — on GIWA
+# Bike Around Seoul — 따릉이로 서울 달리기
 
-A free-ride 3D bicycle game in Seoul. Ride from Sejong-daero past Admiral Yi Sun-sin and King Sejong, through Gwanghwamun Gate, and around Gyeongbokgung under the giwa roof tiles. Collect all 6 landmark stamps, then optionally record your ride on the GIWA Sepolia testnet.
+실제 지도 데이터(OpenStreetMap 건물 footprint·높이, 도로, 청계천)로 서울 도심을 세우고,
+따릉이풍 자전거를 타고 서울역 → 숭례문 → 신세계 명동 → 청계천 → 광화문을 달리는 3D 미니게임.
 
-## Play
-
-Open `index.html` from a web server (GitHub Pages works). ES modules + Three.js CDN require http(s), not `file://`.
+## 플레이
+GitHub Pages 또는 로컬 서버에서 `index.html` 열기 (ES module + fetch 때문에 file:// 불가).
 
 ```sh
 python3 -m http.server 8000
 # http://localhost:8000
 ```
 
-## Controls
+## 조작
+| 동작 | 데스크톱 | 모바일 |
+|---|---|---|
+| 페달 | W / ↑ | 페달 버튼 |
+| 브레이크·후진 | S / ↓ | 브레이크 버튼 |
+| 조향·기울기 | A·D / ←·→ | ◀ ▶ 버튼 |
+| 점프 | Space | — |
+| 벨 | B | — |
+| 카메라 (체이스/라이더/하이) | C | 📷 |
+| 목적지 지도 | M | 📍 목적지 |
+| 겨울밤·눈 토글 | N | ❄️ 겨울밤 |
+| AUTO 투어 | ▶ AUTO 버튼 | ▶ AUTO 버튼 |
+| 둘러보기 | 드래그 | 드래그 |
 
-| Action | Desktop | Mobile |
-| --- | --- | --- |
-| Pedal | W / ↑ | PEDAL button (hold) |
-| Brake / reverse | S / ↓ | BRAKE button (hold) |
-| Steer & lean | A · D / ← · → | ◀ ▶ buttons |
-| Hop curb | Space | JUMP button |
-| Bell (people hop aside, pigeons scatter) | B | 🔔 Bell |
-| Camera (rider view / chase cam) | C | 📷 Camera |
+## 목적지 & 스탬프
+서울역 · 숭례문 · 신세계 명동(LED 파사드) · 명동성당 · 서울시청광장 · 청계광장 · 광화문광장(세종대왕) · 광화문
+목적지를 고르면 화살표+미니맵 길안내, 도착하면 스탬프 획득. 건물 충돌 있음(통과 불가).
 
-## Route & stamps
-
-Yi Sun-sin → King Sejong → Haetae → Gwanghwamun Gate (ride through the center arch) → Geunjeongjeon → Gyeonghoeru pond. Free ride anywhere in the bounded map; buildings, walls, statues, trees and gate pillars are solid.
-
-## GIWA recording (optional)
-
-Connect a wallet, switch/add GIWA Sepolia (chain ID 91342), and record your ride as a 0 ETH self-transaction with stamps/time/distance in the data field. Testnet only — not real money. Never enter a seed phrase or private key anywhere. The game is fully playable without a wallet.
-
-## Tech
-
-Single-file Three.js (CDN) scene: procedural canvas textures (giwa tiles, dancheong, windows, stone, flags), low-poly palace/gate/statues, pedestrians, pigeons, traffic, WebAudio bell/wind/birds/plucks, auto quality scaling for low-end devices.
-
-## Real photos + Google 3D
-
-Landmark facades, giwa roof tiles, dancheong, palace stone, asphalt, gravel,
-building facades and the Bukaksan backdrop use real Wikimedia Commons photos
-(CC0 / CC BY / CC BY-SA, license-checked per file — see `CREDITS.md`, files in
-`photos/`). Sun shadows, ACES tone mapping, a reflective pond and a 📸 Photo
-mode add realism.
-
-**🚲 RIDE REAL SEOUL (Google 3D)** is the main mode: you ride a bike at
-street level *inside* Google Photorealistic 3D Tiles (via CesiumJS) along the
-real Sejong-daero → Gwanghwamun → Gyeongbokgung route, collecting the same 6
-GPS landmark stamps. W/AUTO pedal, S brake, A/D steer, Space hop, B bell;
-touch buttons work too. It uses a built-in site-restricted Map Tiles API key
-(daily quota capped; first 1,000 root requests/month free), or your own key
-via ⚙ Key (stored only in your browser's localStorage, sent only to Google).
-Imagery © Google. No Google imagery is bundled or scraped. 🎨 Cartoon mode is
-the light Three.js version.
+## 데이터 / 크레딧
+- 건물·도로·하천: © OpenStreetMap contributors, ODbL (`city.json`은 OSM 데이터를 가공한 파생 데이터)
+- 랜드마크(숭례문·광화문·서울역·신세계 LED·명동성당·시청·동상·N서울타워)는 코드로 직접 모델링
+- Three.js (MIT) CDN 사용, API 키 불필요
