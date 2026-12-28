@@ -6,9 +6,11 @@
 <title>Bike Around Seoul — 따릉이로 서울 달리기</title>
 <meta name="description" content="실제 지도 데이터로 세운 서울 도심에서 따릉이를 타고 서울역·숭례문·신세계·청계천·광화문을 달리는 미니게임">
 <style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#0b1220;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;color:#fff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#0b1220;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;color:#fff}
+body{position:fixed;inset:0;touch-action:none}
 #game{position:fixed;inset:0;touch-action:none}
+.hud,.btn,.tbtn{touch-action:none}
 #vignette{position:fixed;inset:0;pointer-events:none;z-index:5;background:radial-gradient(ellipse at center,transparent 58%,rgba(6,12,22,.28) 100%)}
 canvas{display:block}
 .hud{position:fixed;z-index:10}
@@ -37,7 +39,7 @@ canvas{display:block}
 #toast .small{font-size:14px;font-weight:700;opacity:.75}
 #panel{inset:0;background:rgba(5,10,20,.55);display:none;place-items:center;z-index:30}
 #panel.show{display:grid}
-#panel .card{background:rgba(13,22,38,.95);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:20px;width:min(92vw,420px);max-height:86vh;overflow:auto}
+#panel .card{background:rgba(13,22,38,.95);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:20px;width:min(92vw,420px);max-height:86vh;max-height:86dvh;overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
 #panel h2{margin:0 0 4px;font-size:20px}
 #panel p{margin:0 0 14px;font-size:13px;opacity:.85;line-height:1.5}
 .dest{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;margin:6px 0;padding:13px 15px;border-radius:14px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#fff;font-size:15px;font-weight:800;cursor:pointer}
@@ -46,10 +48,30 @@ canvas{display:block}
 .dest .done{color:#fbbf24}
 #touch{left:0;right:0;bottom:calc(86px + env(safe-area-inset-bottom));display:none;justify-content:space-between;padding:0 14px;pointer-events:none;z-index:12}
 #touch .grp{display:flex;gap:10px}
-.tbtn{pointer-events:auto;width:64px;height:64px;border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(10,18,32,.55);color:#fff;font-size:24px;font-weight:900;display:grid;place-items:center;user-select:none}
-.tbtn:active{background:rgba(22,163,74,.75)}
+.tbtn{pointer-events:auto;width:64px;height:64px;border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(10,18,32,.55);color:#fff;font-size:24px;font-weight:900;display:grid;place-items:center}
+.tbtn:active,.tbtn.pressed{background:rgba(22,163,74,.8);transform:scale(.94)}
 .tbtn.wide{width:78px;border-radius:20px;font-size:15px}
 @media (pointer:coarse){#touch{display:flex}#minimap{width:104px;height:104px;bottom:calc(164px + env(safe-area-inset-bottom))}#speedo{bottom:calc(164px + env(safe-area-inset-bottom))}}
+/* portrait phones: title row, button row, dest bar, stamps — no overlap */
+@media (max-width:640px){
+ #title{top:calc(8px + env(safe-area-inset-top));left:12px}
+ #title .big{font-size:16px}
+ #title .sub{display:none}
+ #topbtns{top:calc(34px + env(safe-area-inset-top));left:12px;right:12px;justify-content:space-between}
+ #topbtns .btn{flex:1;padding:8px 4px;font-size:12.5px;text-align:center}
+ #topbtns #btnCam{flex:0 0 44px}
+ #destbar{top:calc(78px + env(safe-area-inset-top));padding:6px 12px 6px 9px}
+ #destname{font-size:13.5px}
+ #stamps{top:calc(126px + env(safe-area-inset-top))}
+ .stamp{width:24px;height:24px;font-size:12px}
+ #touch{bottom:calc(10px + env(safe-area-inset-bottom));padding:0 12px}
+ .tbtn{width:58px;height:58px;font-size:21px}
+ .tbtn.wide{width:72px;font-size:14px}
+ #minimap{width:92px;height:92px;right:12px;bottom:calc(80px + env(safe-area-inset-bottom))}
+ #speedo{left:14px;bottom:calc(82px + env(safe-area-inset-bottom))}
+ #speedo .v{font-size:32px}
+ #toast{top:34%;width:max-content;max-width:92vw}
+}
 #loading{inset:0;background:#0b1220;display:grid;place-items:center;z-index:50;text-align:center}
 #loading .spin{font-size:44px;animation:ride 1s ease-in-out infinite alternate}
 @keyframes ride{from{transform:translateX(-16px) rotate(-4deg)}to{transform:translateX(16px) rotate(4deg)}}

@@ -61,7 +61,18 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(3600,28,16),new THREE.ShaderMa
    gl_FragColor=vec4(col,1.0);
   }`}));
 sky.frustumCulled=false; scene.add(sky);
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+let baseFov=60,portrait=false;
+function onResize(){
+ const vv=window.visualViewport;
+ const w=Math.round(vv?vv.width:innerWidth), h=Math.round(vv?vv.height:innerHeight);
+ camera.aspect=w/h; portrait=camera.aspect<0.85;
+ baseFov=portrait?74:(camera.aspect<1.15?68:60);
+ camera.updateProjectionMatrix(); renderer.setSize(w,h);
+}
+addEventListener('resize',onResize);
+addEventListener('orientationchange',()=>setTimeout(onResize,60));
+if(window.visualViewport)visualViewport.addEventListener('resize',onResize);
+onResize();
 function ctex(w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;}
 const hash=(x,z)=>{const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s);};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -737,12 +748,15 @@ for(const [w,major,pts] of city.roads){
   for(let k=0;k<n;k++){const t=(k+.5)/Math.max(n,1);
    const dx=(x2-x1)/len,dz=(z2-z1)/len;
    for(const s of[-1,1]){const x=lerp(x1,x2,t)-dz*s*(w/2+3.2), z=lerp(z1,z2,t)+dx*s*(w/2+3.2);
+    const sp=LL(37.55637,126.97387); // spawn: keep the start view clear
+    if(Math.hypot(x-sp.x,z-sp.z)<20) continue;
+    if(DESTS.some(d=>Math.hypot(x-d.pos.x,z-d.pos.z)<12)) continue;
     if(!hitsBuilding(x,z,1.2)) treePts.push([x,z]);}}
  }
 }
 {
- const trunkG=new THREE.CylinderGeometry(.16,.30,3.4,7);
- const crownG=new THREE.IcosahedronGeometry(1.8,1);
+ const trunkG=new THREE.CylinderGeometry(.14,.26,3.6,7);
+ const crownG=new THREE.IcosahedronGeometry(1.32,1);
  { const pa=crownG.attributes.position;           // irregular canopy silhouette
    for(let i=0;i<pa.count;i++){const f=1+(hash(i,7)-.5)*.34;
     pa.setXYZ(i,pa.getX(i)*f,pa.getY(i)*f,pa.getZ(i)*f);}
@@ -753,18 +767,41 @@ for(const [w,major,pts] of city.roads){
  const crowns=new THREE.InstancedMesh(crownG,crownM,treePts.length);
  const crowns2=new THREE.InstancedMesh(crownG,crownM,treePts.length);
  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),cc=new THREE.Color();
- treePts.forEach(([x,z],i)=>{const s=.85+hash(x,z)*.75;
-  e.set(0,hash(z,x)*6.28,0); q.setFromEuler(e);
-  m4.compose(new THREE.Vector3(x,1.7*s,z),q,new THREE.Vector3(s,s,s)); trunks.setMatrixAt(i,m4);
-  m4.compose(new THREE.Vector3(x,4.9*s,z),q,new THREE.Vector3(s,s*1.15,s)); crowns.setMatrixAt(i,m4);
-  e.set(0,hash(x*2,z)*6.28,0); q.setFromEuler(e);
-  m4.compose(new THREE.Vector3(x+(hash(z,x*3)-.5)*1.3,6.1*s,z+(hash(x,z*3)-.5)*1.3),q,
-    new THREE.Vector3(s*.66,s*.72,s*.66)); crowns2.setMatrixAt(i,m4);
+ const treeData=[];
+ treePts.forEach(([x,z],i)=>{const s=.72+hash(x,z)*.48;
+  const rot=hash(z,x)*6.28, rot2=hash(x*2,z)*6.28;
+  const ox=(hash(z,x*3)-.5)*1.1, oz=(hash(x,z*3)-.5)*1.1;
+  treeData.push({x,z,s,rot,rot2,ox,oz,hidden:false});
+  e.set(0,rot,0); q.setFromEuler(e);
+  m4.compose(new THREE.Vector3(x,1.8*s,z),q,new THREE.Vector3(s,s,s)); trunks.setMatrixAt(i,m4);
+  m4.compose(new THREE.Vector3(x,5.1*s,z),q,new THREE.Vector3(s,s*1.12,s)); crowns.setMatrixAt(i,m4);
+  e.set(0,rot2,0); q.setFromEuler(e);
+  m4.compose(new THREE.Vector3(x+ox,6.2*s,z+oz),q,
+    new THREE.Vector3(s*.64,s*.7,s*.64)); crowns2.setMatrixAt(i,m4);
   cc.setHSL(0.29+hash(x*5,z)*0.05,0.34+hash(z*5,x)*0.16,0.20+hash(x,z*7)*0.10);
   crowns.setColorAt(i,cc); crowns2.setColorAt(i,cc.clone().offsetHSL(0,0,0.045));});
  trunks.castShadow=crowns.castShadow=crowns2.castShadow=true;
  scene.add(trunks,crowns,crowns2);
  window.__crowns=crowns; window.__crowns2=crowns2;
+ // hide canopies the camera is inside / right next to, so they never block the view
+ const _m4=new THREE.Matrix4(),_q=new THREE.Quaternion(),_e=new THREE.Euler(),_v=new THREE.Vector3(),_s=new THREE.Vector3();
+ window.__treeFade=()=>{
+  let dirty=false;
+  for(let i=0;i<treeData.length;i++){const t=treeData[i];
+   const d=Math.hypot(camera.position.x-t.x,camera.position.z-t.z);
+   const hide=t.hidden?(d<6.2&&camera.position.y<8.4*t.s):(d<4.6&&camera.position.y<7.6*t.s);
+   if(hide===t.hidden)continue;
+   t.hidden=hide; dirty=true;
+   const k=hide?0.001:1;
+   _e.set(0,t.rot,0);_q.setFromEuler(_e);
+   _m4.compose(_v.set(t.x,5.1*t.s,t.z),_q,_s.set(t.s*k,t.s*1.12*k,t.s*k));
+   crowns.setMatrixAt(i,_m4);
+   _e.set(0,t.rot2,0);_q.setFromEuler(_e);
+   _m4.compose(_v.set(t.x+t.ox,6.2*t.s,t.z+t.oz),_q,_s.set(t.s*.64*k,t.s*.7*k,t.s*.64*k));
+   crowns2.setMatrixAt(i,_m4);
+  }
+  if(dirty){crowns.instanceMatrix.needsUpdate=true;crowns2.instanceMatrix.needsUpdate=true;}
+ };
 }
 // lamps (glow points at night)
 let lampPts;
@@ -938,11 +975,12 @@ ring.rotation.x=Math.PI/2; ring.position.y=.6;
 beaconG.add(beam,ring); beaconG.visible=false; scene.add(beaconG);
 
 // ---------- state / UI ----------
-const startPos=LL(37.5565,126.9738);
-const S={pos:startPos.clone(),heading:2.0,speed:0,vy:0,y:0,pedalPhase:0,
- steer:0,accel:0,brakeHold:0,camHeading:2.0,camLook:null,pedalRate:0,
+const startPos=LL(37.55637,126.97387); // on the road by Seoul Station, facing 신세계
+const S={pos:startPos.clone(),heading:1.98,speed:0,vy:0,y:0,pedalPhase:0,
+ steer:0,accel:0,brakeHold:0,camHeading:1.98,camLook:null,pedalRate:0,
  dest:null,auto:false,route:null,routeIdx:0,night:false,camMode:0,stamps:new Set(),dist:0,time:0};
 bike.position.copy(S.pos);
+camera.position.set(S.pos.x-Math.sin(S.heading)*9.6,3.9,S.pos.z-Math.cos(S.heading)*9.6);
 const $=id=>document.getElementById(id);
 const stampsEl=$('stamps');
 DESTS.forEach(d=>{const s=document.createElement('div');s.className='stamp';s.textContent=d.icon;s.title=d.name;stampsEl.appendChild(s);d.el=s;});
@@ -1082,19 +1120,35 @@ addEventListener('keydown',e=>{keys[e.code]=true;
  if(e.code==='KeyB')bell();
 });
 addEventListener('keyup',e=>keys[e.code]=false);
+// block pinch/double-tap zoom, long-press selection/callout, scroll bounce (iOS ignores user-scalable)
+for(const ev of['gesturestart','gesturechange','gestureend'])
+ addEventListener(ev,e=>e.preventDefault(),{passive:false});
+addEventListener('touchmove',e=>{
+ if(e.touches.length>1){e.preventDefault();return;}
+ if(e.target.closest&&e.target.closest('#panel .card'))return; // dest list may scroll
+ e.preventDefault();
+},{passive:false});
+addEventListener('dblclick',e=>e.preventDefault());
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('selectstart',e=>e.preventDefault());
 const touch={};
 document.querySelectorAll('.tbtn').forEach(el=>{
- const k=el.dataset.k;
- const on=e=>{e.preventDefault();touch[k]=true;
+ const k=el.dataset.k; const active=new Set();
+ const on=e=>{e.preventDefault();active.add(e.pointerId);touch[k]=true;el.classList.add('pressed');
   try{el.setPointerCapture(e.pointerId);}catch(_){}};
- const off=e=>{e.preventDefault();touch[k]=false;};
+ const off=e=>{e.preventDefault();active.delete(e.pointerId);
+  if(!active.size){touch[k]=false;el.classList.remove('pressed');}};
  el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);
- el.addEventListener('pointercancel',off);el.addEventListener('contextmenu',e=>e.preventDefault());
+ el.addEventListener('pointercancel',off);el.addEventListener('lostpointercapture',off);
+ el.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+ el.addEventListener('touchend',e=>e.preventDefault(),{passive:false});
 });
-let lookYaw=0,lookPitch=0,dragging=false,lastPX=0,lastPY=0;
-renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastPX=e.clientX;lastPY=e.clientY;});
-addEventListener('pointerup',()=>dragging=false);
-addEventListener('pointermove',e=>{if(!dragging)return;
+let lookYaw=0,lookPitch=0,dragging=false,dragId=null,lastPX=0,lastPY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{if(dragging)return;
+ dragging=true;dragId=e.pointerId;lastPX=e.clientX;lastPY=e.clientY;});
+addEventListener('pointerup',e=>{if(e.pointerId===dragId){dragging=false;dragId=null;}});
+addEventListener('pointercancel',e=>{if(e.pointerId===dragId){dragging=false;dragId=null;}});
+addEventListener('pointermove',e=>{if(!dragging||e.pointerId!==dragId)return;
  lookYaw=clamp(lookYaw-(e.clientX-lastPX)*0.005,-2.6,2.6);
  lookPitch=clamp(lookPitch+(e.clientY-lastPY)*0.003,-0.25,0.7);
  lastPX=e.clientX;lastPY=e.clientY;});
@@ -1257,8 +1311,8 @@ function step(dt){
  bikeLean.position.y=Math.abs(Math.sin(ph))*0.02*pedalAmt;
  // camera: heading lags slightly so the bike turns inside the frame
  S.camHeading+=angDiff(S.heading,S.camHeading)*(1-Math.exp(-3.1*dt));
- const back=S.camMode===2?26:7.4+Math.abs(S.speed)*0.20;
- const height=S.camMode===2?17:3.15+lookPitch*6;
+ const back=S.camMode===2?26:(portrait?9.6:7.4)+Math.abs(S.speed)*0.20;
+ const height=S.camMode===2?17:(portrait?3.9:3.15)+lookPitch*6;
  let desired;
  if(S.camMode===1){ // rider view
   desired=new THREE.Vector3(S.pos.x+Math.sin(S.heading)*0.25,1.92+S.y,S.pos.z+Math.cos(S.heading)*0.25);
@@ -1278,9 +1332,10 @@ function step(dt){
   S.camLook.lerp(lookT,1-Math.exp(-dt*6.5));
   camera.lookAt(S.camLook);
  }
- camera.fov+=(60+clamp(Math.abs(S.speed)-6,0,6)*1.5-camera.fov)*(1-Math.exp(-dt*2.6));
+ camera.fov+=(baseFov+clamp(Math.abs(S.speed)-6,0,6)*1.5-camera.fov)*(1-Math.exp(-dt*2.6));
  camera.updateProjectionMatrix();
  if(!dragging)lookYaw+=(0-lookYaw)*(1-Math.exp(-dt*1.6));
+ if(window.__treeFade)window.__treeFade();
  sky.position.copy(camera.position);
  waterTex.offset.y-=dt*0.045; waterTex.offset.x=Math.sin(S.time*0.4)*0.02;
  // sun shadow follows player
