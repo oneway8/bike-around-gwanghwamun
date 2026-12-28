@@ -850,14 +850,16 @@ let wheelF,wheelR,legL,legR,shinL,shinR,armL,armR,crank;
  const green=new THREE.MeshStandardMaterial({color:0x1db954,roughness:.35,metalness:.3});
  const frameM=new THREE.MeshStandardMaterial({color:0xf4f6f4,roughness:.3,metalness:.45});
  const tireM=new THREE.MeshLambertMaterial({color:0x22262c});
- const mkWheel=()=>{const g=new THREE.Group();
-  const tire=new THREE.Mesh(new THREE.TorusGeometry(.34,.045,10,28),tireM); tire.castShadow=true; g.add(tire);
-  const rim=new THREE.Mesh(new THREE.TorusGeometry(.30,.022,8,28),green); g.add(rim);
+ const mkWheel=()=>{const g=new THREE.Group(); const spin=new THREE.Group(); g.add(spin);
+  const tire=new THREE.Mesh(new THREE.TorusGeometry(.34,.045,10,28),tireM);
+  tire.rotation.y=Math.PI/2; tire.castShadow=true; spin.add(tire);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(.30,.022,8,28),green);
+  rim.rotation.y=Math.PI/2; spin.add(rim);
   for(let i=0;i<6;i++){const sp=box(.02,.58,.02,new THREE.MeshLambertMaterial({color:0xc8ccd2}));
-    sp.rotation.z=i*Math.PI/6; g.add(sp);}
+    sp.rotation.x=i*Math.PI/6; spin.add(sp);}
   const hub=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.09,10),green);
-  hub.rotation.x=Math.PI/2; g.add(hub);
-  g.rotation.y=Math.PI/2; return g;};
+  hub.rotation.z=Math.PI/2; spin.add(hub);
+  g.userData.spin=spin; return g;};
  wheelR=mkWheel(); wheelR.position.set(0,.34,-.52); bikeLean.add(wheelR);
  wheelF=mkWheel(); wheelF.position.set(0,.34,.56); bikeLean.add(wheelF);
  const rear=V(0,.34,-.52),front=V(0,.34,.56),bb=V(0,.30,-.05),seat=V(0,.92,-.30),head=V(0,.95,.42);
@@ -938,6 +940,7 @@ beaconG.add(beam,ring); beaconG.visible=false; scene.add(beaconG);
 // ---------- state / UI ----------
 const startPos=LL(37.5565,126.9738);
 const S={pos:startPos.clone(),heading:2.0,speed:0,vy:0,y:0,pedalPhase:0,
+ steer:0,accel:0,brakeHold:0,camHeading:2.0,camLook:null,pedalRate:0,
  dest:null,auto:false,route:null,routeIdx:0,night:false,camMode:0,stamps:new Set(),dist:0,time:0};
 bike.position.copy(S.pos);
 const $=id=>document.getElementById(id);
@@ -1082,10 +1085,11 @@ addEventListener('keyup',e=>keys[e.code]=false);
 const touch={};
 document.querySelectorAll('.tbtn').forEach(el=>{
  const k=el.dataset.k;
- const on=e=>{e.preventDefault();touch[k]=true;};
+ const on=e=>{e.preventDefault();touch[k]=true;
+  try{el.setPointerCapture(e.pointerId);}catch(_){}};
  const off=e=>{e.preventDefault();touch[k]=false;};
  el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);
- el.addEventListener('pointerleave',off);el.addEventListener('pointercancel',off);
+ el.addEventListener('pointercancel',off);el.addEventListener('contextmenu',e=>e.preventDefault());
 });
 let lookYaw=0,lookPitch=0,dragging=false,lastPX=0,lastPY=0;
 renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastPX=e.clientX;lastPY=e.clientY;});
@@ -1162,7 +1166,7 @@ function step(dt){
    $('btnAuto').textContent='▶ AUTO';showRoute(null);}
   else if(S.route&&S.routeIdx<S.route.length){
    let target=S.route[S.routeIdx];
-   while(target&&S.pos.distanceTo(target)<(S.routeIdx>=S.route.length-1?18:11)){
+   while(target&&S.pos.distanceTo(target)<(S.routeIdx>=S.route.length-1?18:7)){
     S.routeIdx++; target=S.route[S.routeIdx];}
    if(!target){
     tourDestIdx++;
@@ -1171,15 +1175,20 @@ function step(dt){
      toast('🏁 광화문 도착!','AUTO 투어 완주 · 이제 자유롭게 달려봐');}
     else startAutoLeg();
    }else{
-    let want=Math.atan2(target.x-S.pos.x,target.z-S.pos.z);
-    for(const [pa,pd] of [[0,7],[0.5,6],[-0.5,6]]){
+    // pure-pursuit: aim at a point a lookahead distance along the route
+    let aim=target,acc=0;
+    for(let i=S.routeIdx;i<S.route.length;i++){
+     const p=S.route[i],d=i===S.routeIdx?S.pos.distanceTo(p):S.route[i-1].distanceTo(p);
+     acc+=d; aim=p; if(acc>6+Math.abs(S.speed)*0.75)break;}
+    let want=Math.atan2(aim.x-S.pos.x,aim.z-S.pos.z);
+    for(const [pa,pd] of [[0,6],[0.45,5],[-0.45,5]]){
      const px=S.pos.x+Math.sin(S.heading+pa)*pd,pz=S.pos.z+Math.cos(S.heading+pa)*pd;
-     if(hitsBuilding(px,pz,1.0)){want=S.heading+(pa>=0?-0.9:0.9);break;}}
-    steer=clamp(angDiff(want,S.heading)*1.7,-1,1);
+     if(hitsBuilding(px,pz,1.0)){want=S.heading+(pa>=0?-0.75:0.75);break;}}
+    steer=clamp(angDiff(want,S.heading)*1.6,-1,1);
     const ad=Math.abs(angDiff(want,S.heading));
     throttle=ad>1.15?0.3:1;
-    const cap=ad<0.35?13.5:(ad<0.8?8.5:4.8);
-    if(S.speed>cap){throttle=0;S.speed-=6*dt;}
+    const cap=ad<0.25?11.5:(ad<0.55?6.8:(ad<1.0?4.2:2.6));
+    if(S.speed>cap){throttle=0;S.speed-=4.5*dt;}
     if(Math.abs(S.speed)<0.45&&S.time>2)stuckTime+=dt; else stuckTime=0;
     if(stuckTime>1.3){reverseTime=0.95;stuckTime=0;}
     if(reverseTime>0){reverseTime-=dt;throttle=0;steer=-steer||0.8;
@@ -1187,15 +1196,32 @@ function step(dt){
    }
   }
  }
- // speed physics (m/s, max ~13 = 47km/h downhill-feel arcade)
- if(throttle)S.speed+= (S.speed<7?5.2:3.0)*dt;
- if(brake)S.speed-= (S.speed>0.4?9:3.2)*dt;
- S.speed-=S.speed*0.32*dt;                       // drag / rolling
- if(!throttle&&!brake)S.speed-=Math.sign(S.speed)*Math.min(Math.abs(S.speed),0.55*dt);
- S.speed=clamp(S.speed,-3.2,13.5);
- // steering: sharper at low speed, stable at high speed
- const steerRate=steer*clamp(2.3-Math.abs(S.speed)*0.11,0.85,2.3)*clamp(Math.abs(S.speed)/2.2,0,1);
- S.heading+=steerRate*dt*Math.sign(S.speed||1);
+ // ---- arcade bike physics ----
+ // smooth the steering input so taps feather in/out instead of snapping
+ const steerLambda=steer!==0?5.5:7.0;
+ S.steer+=(steer-S.steer)*(1-Math.exp(-steerLambda*dt));
+ if(Math.abs(S.steer)<0.002&&steer===0)S.steer=0;
+ // target acceleration (m/s^2), then ease actual accel toward it (no jerk steps)
+ const v=S.speed;
+ let aTarget=0;
+ if(throttle>0&&v<12.2)aTarget=throttle*3.1*(1-Math.max(v,0)/13.5);
+ if(brake){
+   if(v>0.35){aTarget=-4.6;S.brakeHold=0;}
+   else{S.brakeHold+=dt;                       // brief stop before reversing
+     aTarget=S.brakeHold>0.32?-1.7:0;}
+ }else S.brakeHold=0;
+ aTarget-=0.006*v*Math.abs(v);                  // aero drag (gentle)
+ if(!throttle&&!brake)aTarget-=Math.sign(v)*Math.min(Math.abs(v)*2,0.32); // rolling
+ aTarget-=S.steer*S.steer*Math.abs(v)*0.055*Math.sign(v||1); // cornering scrub
+ S.accel+=(aTarget-S.accel)*(1-Math.exp(-4.2*dt));
+ S.speed=clamp(v+S.accel*dt,-2.4,12.4);
+ if(!throttle&&!brake&&Math.abs(S.speed)<0.06)S.speed=0;
+ // steering: yaw rate falls with speed; no turning in place
+ const sp=Math.abs(S.speed);
+ const yawMax=clamp(5.4/(sp+3.4),0.40,1.02)*clamp(sp/1.4,0,1);
+ const yawRate=S.steer*yawMax*Math.sign(S.speed||1);
+ S.heading+=yawRate*dt;
+ S.yawRate=yawRate;
  // jump
  if((keys.Space)&&S.y===0)S.vy=4.6;
  if(S.y>0||S.vy>0){S.y+=S.vy*dt;S.vy-=13*dt;if(S.y<=0){S.y=0;S.vy=0;}}
@@ -1203,45 +1229,58 @@ function step(dt){
  const vx=Math.sin(S.heading)*S.speed*dt, vz=Math.cos(S.heading)*S.speed*dt;
  const nx=S.pos.x+vx,nz=S.pos.z+vz;
  if(!hitsBuilding(nx,nz)){S.pos.x=nx;S.pos.z=nz;}
- else if(!hitsBuilding(nx,S.pos.z)){S.pos.x=nx;S.speed*=0.82;}
- else if(!hitsBuilding(S.pos.x,nz)){S.pos.z=nz;S.speed*=0.82;}
- else S.speed*=-0.22;
+ else if(Math.abs(vx)>Math.abs(vz)*0.25&&!hitsBuilding(nx,S.pos.z)){S.pos.x=nx;S.speed*=Math.exp(-2.4*dt);}
+ else if(Math.abs(vz)>Math.abs(vx)*0.25&&!hitsBuilding(S.pos.x,nz)){S.pos.z=nz;S.speed*=Math.exp(-2.4*dt);}
+ else{S.speed*=Math.exp(-9*dt);if(Math.abs(S.speed)<1.4)S.speed=0;}
  S.pos.x=clamp(S.pos.x,-1560,1560); S.pos.z=clamp(S.pos.z,-1760,1760);
  S.dist+=Math.abs(S.speed)*dt;
  // bike transform + animation
  bike.position.set(S.pos.x,S.y,S.pos.z);
  bike.rotation.y=S.heading;
- bikeLean.rotation.z=lerp(bikeLean.rotation.z,-steer*clamp(Math.abs(S.speed)/9,0,1)*0.42,dt*7);
- bikeLean.rotation.x=S.y>0?-0.14:0;
+ // lean from actual lateral acceleration, capped ~18 degrees
+ const leanTarget=-clamp(Math.atan2(Math.abs(S.speed)*(S.yawRate||0),9.8),0,0.32)*Math.sign(S.steer||1)*clamp(sp/2.5,0,1);
+ bikeLean.rotation.z+=(leanTarget-bikeLean.rotation.z)*(1-Math.exp(-5*dt));
+ const pitchTarget=S.y>0?-0.14:clamp(-S.accel*0.008,-0.03,0.045);
+ bikeLean.rotation.x+=(pitchTarget-bikeLean.rotation.x)*(1-Math.exp(-4*dt));
  const wr=S.speed*dt/0.34;
- wheelF.rotation.x+=wr; wheelR.rotation.x+=wr;
- if(throttle||Math.abs(S.speed)>0.5)S.pedalPhase+=dt*(2.2+Math.abs(S.speed)*0.85);
- const ph=S.pedalPhase;
+ wheelF.userData.spin.rotation.x+=wr; wheelR.userData.spin.rotation.x+=wr;
+ // pedalling only under power; cadence eases in/out, legs rest level when coasting
+ const cadenceTarget=(throttle&&S.speed>-0.2)?1.6+Math.max(S.speed,0)*0.72:0;
+ S.pedalRate+=(cadenceTarget-S.pedalRate)*(1-Math.exp(-3.5*dt));
+ S.pedalPhase+=dt*S.pedalRate;
+ const ph=S.pedalPhase, pedalAmt=clamp(S.pedalRate/3,0,1);
  crank.rotation.x=ph;
- legL.rotation.x=Math.sin(ph)*0.75-0.25; legR.rotation.x=Math.sin(ph+Math.PI)*0.75-0.25;
- shinL.rotation.x=0.55+Math.cos(ph)*0.55; shinR.rotation.x=0.55+Math.cos(ph+Math.PI)*0.55;
- bikeLean.position.y=Math.abs(Math.sin(ph))*0.022*(Math.abs(S.speed)>0.5?1:0);
- // camera
- const back=S.camMode===2?26:9.5+Math.abs(S.speed)*0.42;
- const height=S.camMode===2?17:4.3+lookPitch*7;
+ legL.rotation.x=lerp(-0.25,Math.sin(ph)*0.75-0.25,pedalAmt);
+ legR.rotation.x=lerp(-0.25,Math.sin(ph+Math.PI)*0.75-0.25,pedalAmt);
+ shinL.rotation.x=lerp(0.55,0.55+Math.cos(ph)*0.55,pedalAmt);
+ shinR.rotation.x=lerp(0.55,0.55+Math.cos(ph+Math.PI)*0.55,pedalAmt);
+ bikeLean.position.y=Math.abs(Math.sin(ph))*0.02*pedalAmt;
+ // camera: heading lags slightly so the bike turns inside the frame
+ S.camHeading+=angDiff(S.heading,S.camHeading)*(1-Math.exp(-3.1*dt));
+ const back=S.camMode===2?26:7.4+Math.abs(S.speed)*0.20;
+ const height=S.camMode===2?17:3.15+lookPitch*6;
  let desired;
  if(S.camMode===1){ // rider view
   desired=new THREE.Vector3(S.pos.x+Math.sin(S.heading)*0.25,1.92+S.y,S.pos.z+Math.cos(S.heading)*0.25);
   camera.position.lerp(desired,1-Math.exp(-dt*22));
   const la=new THREE.Vector3(S.pos.x+Math.sin(S.heading+lookYaw)*24,1.6-lookPitch*6,S.pos.z+Math.cos(S.heading+lookYaw)*24);
-  camera.lookAt(la);
+  camera.lookAt(la); S.camLook=null;
  }else{
-  const cy=S.heading+Math.PI+lookYaw;
+  const cy=S.camHeading+Math.PI+lookYaw;
   desired=new THREE.Vector3(S.pos.x+Math.sin(cy)*back,height+S.y,S.pos.z+Math.cos(cy)*back);
   for(let f=1;f>0.25&&hitsBuilding(desired.x,desired.z,1.2);f-=0.18){
    desired.x=S.pos.x+Math.sin(cy)*back*f; desired.z=S.pos.z+Math.cos(cy)*back*f;
    desired.y=Math.max(desired.y,height+ (1-f)*10);}
-  camera.position.lerp(desired,1-Math.exp(-dt*3.6));
-  camera.lookAt(S.pos.x+Math.sin(S.heading)*7,1.7+S.y,S.pos.z+Math.cos(S.heading)*7);
+  camera.position.lerp(desired,1-Math.exp(-dt*4.6));
+  const lookDist=4+Math.abs(S.speed)*0.35;
+  const lookT=new THREE.Vector3(S.pos.x+Math.sin(S.camHeading)*lookDist,1.55+S.y,S.pos.z+Math.cos(S.camHeading)*lookDist);
+  if(!S.camLook)S.camLook=lookT.clone();
+  S.camLook.lerp(lookT,1-Math.exp(-dt*6.5));
+  camera.lookAt(S.camLook);
  }
- camera.fov=lerp(camera.fov,62+clamp(Math.abs(S.speed)-7,0,7)*1.7,dt*3);
+ camera.fov+=(60+clamp(Math.abs(S.speed)-6,0,6)*1.5-camera.fov)*(1-Math.exp(-dt*2.6));
  camera.updateProjectionMatrix();
- if(!dragging)lookYaw=lerp(lookYaw,0,dt*1.4);
+ if(!dragging)lookYaw+=(0-lookYaw)*(1-Math.exp(-dt*1.6));
  sky.position.copy(camera.position);
  waterTex.offset.y-=dt*0.045; waterTex.offset.x=Math.sin(S.time*0.4)*0.02;
  // sun shadow follows player
@@ -1294,14 +1333,16 @@ function step(dt){
 let frames=0;
 function loop(){requestAnimationFrame(loop);
  const dt=Math.min(clock.getDelta(),0.05);
- step(dt); renderer.render(scene,camera); frames++;}
+ const n=Math.max(1,Math.ceil(dt/(1/60)));       // substep: same feel at low fps
+ for(let i=0;i<n;i++)step(dt/n);
+ renderer.render(scene,camera); frames++;}
 // boot
 setDest(DESTS[2],false); // 신세계 명동
 { const q=new URLSearchParams(location.search);
   if(q.get('night')==='1')setNight(true);
   if(q.get('tp')){const [la,lo,hd]=q.get('tp').split(',').map(Number);
    const p=LL(la,lo);S.pos.copy(p);if(!Number.isNaN(hd))S.heading=hd;
-   camera.position.set(p.x-Math.sin(S.heading)*11,5,p.z-Math.cos(S.heading)*11);}
+   S.camHeading=S.heading;S.camLook=null;S.steer=0;S.accel=0;camera.position.set(p.x-Math.sin(S.heading)*8,3.2,p.z-Math.cos(S.heading)*8);}
   if(q.get('speed'))S.speed=Number(q.get('speed'));
   if(q.get('auto')==='1')setTimeout(()=>$('btnAuto').click(),60);
 }
@@ -1311,4 +1352,4 @@ drawMinimap(); loop();
 // test hooks
 window.__game={S,DESTS,setDest,setNight,step,hitsBuilding,keys,renderer,scene,
  get frames(){return frames;},
- teleport(lat,lon,heading){const p=LL(lat,lon);S.pos.copy(p);if(heading!==undefined)S.heading=heading;S.speed=0;camera.position.set(p.x-Math.sin(S.heading)*11,5,p.z-Math.cos(S.heading)*11);}};
+ teleport(lat,lon,heading){const p=LL(lat,lon);S.pos.copy(p);if(heading!==undefined)S.heading=heading;S.speed=0;S.camHeading=S.heading;S.camLook=null;S.steer=0;S.accel=0;camera.position.set(p.x-Math.sin(S.heading)*8,3.2,p.z-Math.cos(S.heading)*8);}};
